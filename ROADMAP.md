@@ -57,7 +57,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [ ] **Cupones y descuentos** · M · alto
 - [ ] **Envío por zona** y opción de recogida · M · alto
 - [ ] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *en espera de decisión*
-- [ ] **Emails transaccionales** (confirmación, enviado, entregado) con Resend o Cloudflare Email · L · alto
+- [x] **Emails transaccionales** (confirmación, enviado, entregado) con Resend o Cloudflare Email · L · alto — Resend por fetch y consola en dev; falta un botón de reenvío en el panel
 - [ ] **Cuenta de cliente**: registro, login e historial de pedidos · L · alto
 - [ ] **Devoluciones y reembolsos** · M · medio
 - [x] **Páginas legales**: términos, privacidad, cookies, aviso legal, devoluciones _(plantillas en `/legal/:slug` con los datos de la marca; las debe revisar un profesional)_ · M · crítico
@@ -92,17 +92,17 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 
 ## Fase 4 · Plataforma Cloudflare
 
-- [ ] **API en el Worker**: setup y secretos hechos; faltan webhooks de pago y envío de emails · L · crítico
+- [x] **API en el Worker**: router modular, setup, pagos (Stripe), emails, imágenes, sitemap y health · L · crítico
 - [x] **KV o D1** para la configuración del despliegue (KV) · M · crítico
-- [ ] **R2** para imágenes de producto · M · alto
-- [ ] **Queues / Cron** para emails, recordatorios y limpieza · M · medio
-- [x] **Rate limiting**: en memoria por IP en el Worker (setup) y límite de intentos en `lookup_order` · S · alto
+- [x] **R2** para imágenes de producto · M · alto — API en el Worker; falta usarla desde el formulario de producto del panel
+- [x] **Queues / Cron** para emails, recordatorios y limpieza · M · medio
+- [x] **Rate limiting**: binding de Cloudflare con caída a memoria (setup, pagos, imágenes, emails) y límite de intentos en `lookup_order` · S · alto
 - [x] **Cabeceras de seguridad y CSP** en el Worker y en `public/_headers` · S · alto
-- [ ] **Dominio propio, staging y producción** con despliegues de vista previa · M · alto
-- [ ] **Analítica** privada (Cloudflare Web Analytics o Umami) · S · medio
-- [ ] **Monitorización de errores** (Sentry) y de disponibilidad · S · alto
-- [ ] **Backups de Supabase** y plan de restauración · S · crítico
-- [ ] **Logs estructurados** en el Worker · S · medio
+- [x] **Dominio propio, staging y producción** con despliegues de vista previa · M · alto — config y workflow manual hechos; sin probar contra una cuenta real
+- [ ] **Analítica** privada (Cloudflare Web Analytics o Umami) · S · medio — token y CSP listos; falta cargar el script en la interfaz tras el consentimiento
+- [x] **Monitorización de errores** (Sentry) y de disponibilidad · S · alto — Worker y /api/health; el navegador aún no reporta
+- [x] **Backups de Supabase** y plan de restauración · S · crítico — docs/backups.md y scripts/backup.sh
+- [x] **Logs estructurados** en el Worker · S · medio
 
 ## Fase 5 · Escala (opcional)
 

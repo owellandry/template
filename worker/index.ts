@@ -1,39 +1,57 @@
+import { handleEmailQueue, orderEventEndpoint, type QueueBatchLike } from "./emails-api";
+import { handleScheduled } from "./cron";
 import type { Env } from "./env";
+import { healthEndpoint } from "./health";
+import { serveImage, uploadImage } from "./images-api";
+import { createGroupLimiters } from "./limits";
 import { createRateLimiter } from "./rate-limit";
+import { paymentsStatus, createCheckoutSession, stripeWebhook } from "./payments-api";
+import { reporterFor } from "./reporter";
+import { createRouter, dispatch, type AppDeps, type Handler, type Route } from "./router";
 import { withApiSecurity } from "./security";
-import { handleSetup, json, type SetupDeps } from "./setup-api";
+import { handleSetup } from "./setup-api";
+import { fail } from "./http";
+import { sitemapEndpoint } from "./sitemap-api";
 
 export type { Env } from "./env";
 
 /** Dependencias por defecto: contadores en memoria del isolate. */
-function defaultDeps(): SetupDeps {
+function defaultDeps(): AppDeps {
   return {
     now: () => new Date(),
     requests: createRateLimiter({ limit: 60, windowMs: 60_000 }),
     failures: createRateLimiter({ limit: 5, windowMs: 10 * 60_000 }),
+    limiters: createGroupLimiters(),
   };
 }
 
-/** Enrutador del Worker, sin estado global: se prueba con un KV falso. */
-export async function handleRequest(request: Request, env: Env, deps: SetupDeps): Promise<Response> {
-  const url = new URL(request.url);
+const setupHandler: Handler = async (ctx) =>
+  (await handleSetup(ctx.request, ctx.env, ctx.deps)) ?? fail(404, "No existe esa ruta.");
 
-  if (url.pathname === "/api/health") {
-    return withApiSecurity(
-      json({ ok: true, service: "casa-lote", time: deps.now().toISOString() }),
-    );
-  }
+const SETUP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
-  if (url.pathname.startsWith("/api/setup")) {
-    try {
-      const response = await handleSetup(request, env, deps);
-      if (response) return withApiSecurity(response);
-    } catch {
-      return withApiSecurity(json({ error: "Error interno del servidor." }, 500));
-    }
-  }
+/** Tabla de rutas de la API. Cada módulo exporta su handler; aquí solo se enlazan. */
+export const routes: Route[] = [
+  { method: "GET", path: "/api/health", handler: healthEndpoint },
+  ...SETUP_METHODS.flatMap((method) => [
+    { method, path: "/api/setup", handler: setupHandler, limit: "setup" as const },
+    { method, path: "/api/setup/*", handler: setupHandler, limit: "setup" as const },
+  ]),
+  { method: "GET", path: "/api/payments/status", handler: paymentsStatus },
+  { method: "POST", path: "/api/payments/checkout-session", handler: createCheckoutSession, limit: "payments" },
+  { method: "POST", path: "/api/payments/webhook", handler: stripeWebhook },
+  { method: "POST", path: "/api/emails/order-event", handler: orderEventEndpoint, limit: "emails" },
+  { method: "POST", path: "/api/images", handler: uploadImage, limit: "images" },
+  { method: "GET", path: "/images/*", handler: serveImage },
+  { method: "GET", path: "/sitemap.xml", handler: sitemapEndpoint },
+];
 
-  return withApiSecurity(json({ error: "No existe esa ruta." }, 404));
+const router = createRouter(routes);
+
+/** Enrutador del Worker, sin estado global: se prueba con un KV, R2 y fetch falsos. */
+export async function handleRequest(request: Request, env: Env, deps: AppDeps): Promise<Response> {
+  const full: AppDeps = { ...deps, reporter: deps.reporter ?? reporterFor(env, deps.fetch) };
+  return withApiSecurity(await dispatch(router, request, env, full));
 }
 
 const deps = defaultDeps();
@@ -41,5 +59,16 @@ const deps = defaultDeps();
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     return handleRequest(request, env, deps);
+  },
+  async scheduled(controller: { cron: string }, env: Env): Promise<void> {
+    try {
+      await handleScheduled(controller.cron, env);
+    } catch (error) {
+      await reporterFor(env).capture(error, { job: controller.cron });
+      throw error;
+    }
+  },
+  async queue(batch: QueueBatchLike, env: Env): Promise<void> {
+    await handleEmailQueue(batch, env);
   },
 };

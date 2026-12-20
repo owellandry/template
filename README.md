@@ -125,6 +125,26 @@ Si configuras Supabase por variables de entorno, `bun run build` mete `VITE_SUPA
 
 La tienda es la página estática y, al recargar una ruta, Cloudflare devuelve `index.html`.
 
+### Plataforma Cloudflare: pagos, emails, imágenes, cron y monitorización
+
+El Worker organiza la API en módulos con un router pequeño (`worker/router.ts`): respuestas JSON uniformes (`{ error, code? }`), `x-request-id` en cada respuesta y un log JSON por petición (ruta, estado, duración; sin datos personales). Todas las funciones externas van detrás de un puerto y quedan **desactivadas** si falta su clave.
+
+| Ruta | Para qué | Se activa con |
+|---|---|---|
+| `GET /api/health` | versión, entorno, comprobaciones de KV y Supabase (503 si algo configurado falla) | siempre |
+| `GET /sitemap.xml` | rutas estáticas y productos activos (clave anon) | siempre |
+| `GET /api/payments/status`, `POST /api/payments/checkout-session`, `POST /api/payments/webhook` | Stripe Checkout por REST, con firma HMAC y pedido leído de Supabase | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` |
+| `POST /api/emails/order-event` | emails de pedido (Resend o consola), con cola opcional | `EMAIL_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` (+ `RESEND_API_KEY`, `MAIL_FROM`) |
+| `POST /api/images`, `GET /images/*` | imágenes de producto en R2 (solo el admin sube) | binding `IMAGES` |
+
+- Cron diario: limpieza (`cleanup_expired()`) y recordatorio de pago (`docs/contracts/cron.md`).
+- **Database Webhook de Supabase** para los emails: en Database → Webhooks, tabla `orders`, eventos Insert y Update, `POST https://TU-DOMINIO/api/emails/order-event` con la cabecera `Authorization: Bearer <EMAIL_WEBHOOK_SECRET>`. Pasos completos en `docs/contracts/emails.md`.
+- Rate limit: bindings de Cloudflare (`RL_*`) con caída al limitador en memoria.
+- Analítica (Cloudflare Web Analytics, solo con consentimiento) y Sentry: `CF_ANALYTICS_TOKEN` y `SENTRY_DSN`. La CSP ya permite Stripe y la analítica.
+- La service role y el resto de secretos viven solo en el Worker: `bunx cf workers secrets update NOMBRE`. En local, `.dev.vars` (mira `.dev.vars.example`).
+- Entornos, dominio, previews, el workflow manual de despliegue y R2 frente a Supabase Storage: `docs/deploy.md`. Copias de seguridad y restauración: `docs/backups.md` y `scripts/backup.sh`. Contratos: `docs/contracts/`.
+- `public/_headers` se regenera desde `worker/security.ts` con `node --import tsx scripts/sync-headers.mjs`.
+
 ## Qué incluye la tienda
 
 - Escaparate: portada, catálogo con filtros, ficha de cada pieza, cesta y pago.
