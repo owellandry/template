@@ -3,3 +3,10 @@
 # Genera uno largo y aleatorio, por ejemplo: openssl rand -hex 32
 # Si lo dejas vacío en desarrollo, el asistente no pide token.
 SETUP_TOKEN=cambia-esto-por-un-valor-largo-y-aleatorio
+
+# --- Pago con tarjeta (Stripe). Opcional: sin estas claves la opción no aparece ---
+# Las usa el Worker (ver docs/contracts/payments.md). Nunca van en .env ni en la web.
+# STRIPE_SECRET_KEY=sk_test_...
+# STRIPE_WEBHOOK_SECRET=whsec_...
+# SUPABASE_URL=https://TU_PROYECTO.supabase.co
+# SUPABASE_SERVICE_ROLE_KEY=...

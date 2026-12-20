@@ -50,22 +50,22 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 
 ## Fase 2 · Tienda
 
-- [ ] **Variantes de producto** (talla, color) con precio y stock propios · L · alto
-- [ ] **Varias imágenes por producto** + galería · M · alto
-- [ ] **Subida de imágenes a Supabase Storage** (hoy es solo una URL) · M · alto
-- [ ] **Stock real**: descontar al crear pedido, reservas y bloqueo de sobreventa · L · crítico
-- [ ] **Cupones y descuentos** · M · alto
-- [ ] **Envío por zona** y opción de recogida · M · alto
-- [ ] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *en espera de decisión*
+- [x] **Variantes de producto** (talla, color) con precio y stock propios · L · alto
+- [x] **Varias imágenes por producto** + galería · M · alto
+- [x] **Subida de imágenes a Supabase Storage** (puerto `ImageStorage`, bucket `product-images`; en demo, data URL) · M · alto
+- [x] **Stock real**: descontar al crear pedido con bloqueo de fila y devolver al cancelar · L · crítico · *sin reservas temporales: el stock se descuenta al crear el pedido*
+- [x] **Cupones y descuentos** · M · alto
+- [x] **Envío por zona** y opción de recogida · M · alto
+- [ ] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *parcial: puerto, adaptador del cliente y contrato listos (`docs/contracts/payments.md`); falta el endpoint y el webhook en el Worker*
 - [ ] **Emails transaccionales** (confirmación, enviado, entregado) con Resend o Cloudflare Email · L · alto
 - [ ] **Cuenta de cliente**: registro, login e historial de pedidos · L · alto
-- [ ] **Devoluciones y reembolsos** · M · medio
+- [x] **Devoluciones y reembolsos** · M · medio · *el reembolso del dinero se hace fuera de la app; aquí se registra y se marca el pedido*
 - [ ] **Páginas legales**: términos, privacidad, cookies, aviso legal, devoluciones · M · crítico
 - [ ] **Consentimiento de cookies** (si se añade analítica) · S · alto
 - [ ] **SEO**: metadatos por ruta, Open Graph, `sitemap.xml`, `robots.txt`, JSON-LD de producto · M · alto
-- [ ] **Búsqueda y filtros**: mejor búsqueda, orden, rango de precio, paginación · M · medio
-- [ ] **Relacionados y vistos hace poco** · S · medio
-- [ ] **Favoritos / lista de deseos** · M · bajo
+- [x] **Búsqueda y filtros**: mejor búsqueda, orden, rango de precio, paginación · M · medio
+- [x] **Relacionados y vistos hace poco** · S · medio
+- [x] **Favoritos / lista de deseos** · M · bajo · *en localStorage; falta enlazar `/favoritos` desde la cabecera (StoreShell)*
 - [ ] **Newsletter** · S · bajo
 - [ ] **i18n y multi-moneda** (opcional si el negocio es solo España) · L · bajo
 - [ ] **Accesibilidad**: auditoría axe, navegación por teclado, contraste · M · alto
