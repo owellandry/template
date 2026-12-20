@@ -50,22 +50,22 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 
 ## Fase 2 · Tienda
 
-- [ ] **Variantes de producto** (talla, color) con precio y stock propios · L · alto
-- [ ] **Varias imágenes por producto** + galería · M · alto
-- [ ] **Subida de imágenes a Supabase Storage** (hoy es solo una URL) · M · alto
-- [ ] **Stock real**: descontar al crear pedido, reservas y bloqueo de sobreventa · L · crítico
-- [ ] **Cupones y descuentos** · M · alto
-- [ ] **Envío por zona** y opción de recogida · M · alto
-- [ ] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *en espera de decisión*
+- [x] **Variantes de producto** (talla, color) con precio y stock propios · L · alto
+- [x] **Varias imágenes por producto** + galería · M · alto
+- [x] **Subida de imágenes a Supabase Storage** (puerto `ImageStorage`, bucket `product-images`; en demo, data URL) · M · alto
+- [x] **Stock real**: descontar al crear pedido con bloqueo de fila y devolver al cancelar · L · crítico · *sin reservas temporales: el stock se descuenta al crear el pedido*
+- [x] **Cupones y descuentos** · M · alto
+- [x] **Envío por zona** y opción de recogida · M · alto
+- [ ] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *parcial: puerto, adaptador del cliente y contrato listos (`docs/contracts/payments.md`); falta el endpoint y el webhook en el Worker*
 - [x] **Emails transaccionales** (confirmación, enviado, entregado) con Resend o Cloudflare Email · L · alto — Resend por fetch y consola en dev; falta un botón de reenvío en el panel
 - [ ] **Cuenta de cliente**: registro, login e historial de pedidos · L · alto
-- [ ] **Devoluciones y reembolsos** · M · medio
+- [x] **Devoluciones y reembolsos** · M · medio · *el reembolso del dinero se hace fuera de la app; aquí se registra y se marca el pedido*
 - [x] **Páginas legales**: términos, privacidad, cookies, aviso legal, devoluciones _(plantillas en `/legal/:slug` con los datos de la marca; las debe revisar un profesional)_ · M · crítico
 - [x] **Consentimiento de cookies** (si se añade analítica): banner y `hasConsent('analytics')` · S · alto
 - [ ] **SEO**: metadatos por ruta, Open Graph, `sitemap.xml`, `robots.txt`, JSON-LD de producto _(hecho salvo servir `/sitemap.xml` desde el Worker: ver `docs/contracts/sitemap.md`)_ · M · alto
-- [ ] **Búsqueda y filtros**: mejor búsqueda, orden, rango de precio, paginación · M · medio
-- [ ] **Relacionados y vistos hace poco** · S · medio
-- [ ] **Favoritos / lista de deseos** · M · bajo
+- [x] **Búsqueda y filtros**: mejor búsqueda, orden, rango de precio, paginación · M · medio
+- [x] **Relacionados y vistos hace poco** · S · medio
+- [x] **Favoritos / lista de deseos** · M · bajo · *en localStorage; falta enlazar `/favoritos` desde la cabecera (StoreShell)*
 - [ ] **Newsletter** _(alta con consentimiento hecha, demo y Supabase; falta el doble opt-in, que necesita emails)_ · S · bajo
 - [ ] **i18n y multi-moneda** _(infraestructura mínima: `t`, diccionario `es`, formato de dinero por locale; solo migrados StoreShell y páginas nuevas)_ (opcional si el negocio es solo España) · L · bajo
 - [ ] **Accesibilidad**: auditoría axe, navegación por teclado, contraste _(revisión de código y arreglos hechos, ver `docs/a11y.md`; falta pasar axe y lector de pantalla, y las páginas de comercio)_ · M · alto

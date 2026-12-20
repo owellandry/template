@@ -15,6 +15,8 @@ const filters: { id: "todos" | OrderStatus; label: string }[] = [
   { id: "en_transito", label: "En tránsito" },
   { id: "entregado", label: "Entregados" },
   { id: "cancelado", label: "Cancelados" },
+  { id: "devolucion", label: "Devoluciones" },
+  { id: "reembolsado", label: "Reembolsados" },
 ];
 
 export function OrdersPage() {

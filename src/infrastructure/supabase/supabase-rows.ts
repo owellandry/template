@@ -1,7 +1,29 @@
 import type { PaymentMethod } from "@/domain/checkout/checkout";
-import type { Order, OrderItem, OrderStatus, PublicOrder } from "@/domain/order/order";
-import type { Motif, Product, SupplierStock } from "@/domain/product/product";
+import type { Coupon, CouponKind } from "@/domain/coupon/coupon";
+import type {
+  Order,
+  OrderItem,
+  OrderStatus,
+  PublicOrder,
+  ReturnReason,
+  ReturnRequest,
+  ReturnStatus,
+  ShippingMethod,
+} from "@/domain/order/order";
+import type { Motif, Product, ProductVariant, SupplierStock } from "@/domain/product/product";
 import type { Supplier } from "@/domain/supplier/supplier";
+
+export type VariantRow = {
+  id: string;
+  product_id: string;
+  size: string;
+  color: string;
+  supplier_sku: string;
+  cost_cents: number;
+  price_cents: number;
+  stock: number | null;
+  position: number;
+};
 
 export type ProductRow = {
   id: string;
@@ -11,6 +33,8 @@ export type ProductRow = {
   description: string;
   category: string;
   image_url: string;
+  images: string[];
+  stock: number | null;
   motif: Motif;
   swatch: string;
   supplier_sku: string;
@@ -21,6 +45,7 @@ export type ProductRow = {
   active: boolean;
   featured: boolean;
   created_at: string;
+  product_variants?: VariantRow[];
 };
 
 export type SupplierRow = {
@@ -37,6 +62,8 @@ export type SupplierRow = {
 export type ItemRow = {
   id: string;
   product_id: string;
+  variant_id?: string | null;
+  variant_label?: string;
   supplier_id: string;
   name: string;
   supplier_sku: string;
@@ -58,6 +85,11 @@ export type OrderRow = {
   country: string;
   notes: string;
   payment_method: PaymentMethod;
+  payment_ref?: string;
+  shipping_method?: ShippingMethod;
+  shipping_zone?: string;
+  coupon_code?: string;
+  discount_cents?: number;
   subtotal_cents: number;
   shipping_cents: number;
   total_cents: number;
@@ -66,6 +98,31 @@ export type OrderRow = {
   created_at: string;
   order_items?: ItemRow[];
   items?: ItemRow[];
+  order_returns?: ReturnRow[] | ReturnRow | null;
+  return_request?: ReturnRow | null;
+};
+
+export type ReturnRow = {
+  id: string;
+  reason: ReturnReason;
+  comment: string;
+  status: ReturnStatus;
+  note: string;
+  created_at: string;
+  resolved_at: string | null;
+};
+
+export type CouponRow = {
+  id: string;
+  code: string;
+  kind: CouponKind;
+  value: number;
+  min_subtotal_cents: number;
+  expires_at: string | null;
+  max_uses: number | null;
+  used_count: number;
+  active: boolean;
+  created_at: string;
 };
 
 export type LookupRow = {
@@ -76,7 +133,34 @@ export type LookupRow = {
   customer_name: string;
   city: string;
   items: { name: string; qty: number }[];
+  return_request?: Pick<ReturnRow, "reason" | "status" | "note" | "created_at"> | null;
 };
+
+export function toVariant(row: VariantRow): ProductVariant {
+  return {
+    id: row.id,
+    size: row.size ?? "",
+    color: row.color ?? "",
+    supplierSku: row.supplier_sku,
+    costCents: row.cost_cents,
+    priceCents: row.price_cents,
+    stock: row.stock ?? null,
+  };
+}
+
+export function toVariantRow(variant: ProductVariant, productId: string, position: number): VariantRow {
+  return {
+    id: variant.id,
+    product_id: productId,
+    size: variant.size,
+    color: variant.color,
+    supplier_sku: variant.supplierSku,
+    cost_cents: variant.costCents,
+    price_cents: variant.priceCents,
+    stock: variant.stock,
+    position,
+  };
+}
 
 export function toProduct(row: ProductRow): Product {
   return {
@@ -87,6 +171,11 @@ export function toProduct(row: ProductRow): Product {
     description: row.description,
     category: row.category,
     imageUrl: row.image_url ?? "",
+    images: row.images?.length ? row.images : row.image_url ? [row.image_url] : [],
+    stock: row.stock ?? null,
+    variants: [...(row.product_variants ?? [])]
+      .sort((a, b) => a.position - b.position)
+      .map(toVariant),
     motif: row.motif,
     swatch: row.swatch,
     supplierSku: row.supplier_sku,
@@ -109,6 +198,8 @@ export function toProductRow(product: Product): ProductRow {
     description: product.description,
     category: product.category,
     image_url: product.imageUrl,
+    images: product.images,
+    stock: product.stock,
     motif: product.motif,
     swatch: product.swatch,
     supplier_sku: product.supplierSku,
@@ -139,6 +230,8 @@ export function toItem(row: ItemRow): OrderItem {
   return {
     id: row.id,
     productId: row.product_id,
+    variantId: row.variant_id ?? null,
+    variantLabel: row.variant_label ?? "",
     supplierId: row.supplier_id,
     name: row.name,
     supplierSku: row.supplier_sku,
@@ -148,8 +241,52 @@ export function toItem(row: ItemRow): OrderItem {
   };
 }
 
+export function toReturn(row: ReturnRow): ReturnRequest {
+  return {
+    id: row.id,
+    reason: row.reason,
+    comment: row.comment ?? "",
+    status: row.status,
+    note: row.note ?? "",
+    createdAt: row.created_at,
+    resolvedAt: row.resolved_at ?? null,
+  };
+}
+
+export function toCoupon(row: CouponRow): Coupon {
+  return {
+    id: row.id,
+    code: row.code,
+    kind: row.kind,
+    value: row.value,
+    minSubtotalCents: row.min_subtotal_cents,
+    expiresAt: row.expires_at,
+    maxUses: row.max_uses,
+    usedCount: row.used_count,
+    active: row.active,
+    createdAt: row.created_at,
+  };
+}
+
+export function toCouponRow(coupon: Coupon): CouponRow {
+  return {
+    id: coupon.id,
+    code: coupon.code,
+    kind: coupon.kind,
+    value: coupon.value,
+    min_subtotal_cents: coupon.minSubtotalCents,
+    expires_at: coupon.expiresAt,
+    max_uses: coupon.maxUses,
+    used_count: coupon.usedCount,
+    active: coupon.active,
+    created_at: coupon.createdAt,
+  };
+}
+
 export function toOrder(row: OrderRow): Order {
   const items = row.order_items ?? row.items ?? [];
+  const returns = row.order_returns ?? row.return_request ?? null;
+  const returnRow = Array.isArray(returns) ? (returns[0] ?? null) : returns;
   return {
     id: row.id,
     number: row.number,
@@ -163,13 +300,19 @@ export function toOrder(row: OrderRow): Order {
     country: row.country,
     notes: row.notes ?? "",
     paymentMethod: row.payment_method,
+    paymentRef: row.payment_ref ?? "",
+    shippingMethod: row.shipping_method ?? "envio",
+    shippingZone: row.shipping_zone ?? "",
+    couponCode: row.coupon_code ?? "",
     subtotalCents: row.subtotal_cents,
+    discountCents: row.discount_cents ?? 0,
     shippingCents: row.shipping_cents,
     totalCents: row.total_cents,
     costCents: row.cost_cents,
     supplierRef: row.supplier_ref ?? "",
     createdAt: row.created_at,
     items: items.map(toItem),
+    returnRequest: returnRow ? toReturn(returnRow) : null,
   };
 }
 
@@ -182,5 +325,13 @@ export function toPublicOrder(row: LookupRow): PublicOrder {
     customerName: row.customer_name,
     city: row.city,
     items: row.items ?? [],
+    returnRequest: row.return_request
+      ? {
+          reason: row.return_request.reason,
+          status: row.return_request.status,
+          note: row.return_request.note ?? "",
+          createdAt: row.return_request.created_at,
+        }
+      : null,
   };
 }

@@ -7,6 +7,23 @@ import { useShop } from "@/application/shop/shop-context";
 import { centsToInput, euros, eurosToCents } from "@/domain/shared/money";
 import { useTitle } from "@/ui/hooks/use-title";
 import { motifs, type Motif, type ProductInput, type SupplierStock } from "@/domain/product/product";
+import { MAX_IMAGES, moveItem } from "@/domain/image/image";
+import { safeImage } from "@/domain/shared/text";
+
+type VariantDraft = {
+  id?: string;
+  size: string;
+  color: string;
+  supplierSku: string;
+  price: string;
+  cost: string;
+  /** Vacío = sin control de stock. */
+  stock: string;
+};
+
+function stockFromText(text: string): number | null {
+  return text.trim() === "" ? null : Number(text);
+}
 
 const categories = ["Hogar", "Cocina", "Papelería", "Cuidado", "Bolsos", "Joyería", "Textil"];
 
@@ -16,12 +33,14 @@ type Draft = {
   slug: string;
   description: string;
   category: string;
-  imageUrl: string;
+  images: string[];
   motif: Motif;
   swatch: string;
   supplierSku: string;
   price: string;
   cost: string;
+  stock: string;
+  variants: VariantDraft[];
   leadDays: number;
   supplierStock: SupplierStock;
   active: boolean;
@@ -35,12 +54,14 @@ function blank(supplierId: string, leadDays: number): Draft {
     slug: "",
     description: "",
     category: "Hogar",
-    imageUrl: "",
+    images: [],
     motif: "lamp",
     swatch: "#e7d2c3",
     supplierSku: "",
     price: "",
     cost: "",
+    stock: "",
+    variants: [],
     leadDays,
     supplierStock: "disponible",
     active: true,
@@ -51,7 +72,9 @@ function blank(supplierId: string, leadDays: number): Draft {
 export function ProductFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { ready, products, suppliers, saveProduct, deleteProduct } = useShop();
+  const { ready, products, suppliers, saveProduct, deleteProduct, uploadImage } = useShop();
+  const [imageUrlText, setImageUrlText] = useState("");
+  const [uploading, setUploading] = useState(false);
   const creating = id === "nueva";
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
@@ -81,12 +104,22 @@ export function ProductFormPage() {
       slug: product.slug,
       description: product.description,
       category: product.category,
-      imageUrl: product.imageUrl,
+      images: product.images,
       motif: product.motif,
       swatch: product.swatch,
       supplierSku: product.supplierSku,
       price: centsToInput(product.priceCents),
       cost: centsToInput(product.costCents),
+      stock: product.stock === null ? "" : String(product.stock),
+      variants: product.variants.map((variant) => ({
+        id: variant.id,
+        size: variant.size,
+        color: variant.color,
+        supplierSku: variant.supplierSku,
+        price: centsToInput(variant.priceCents),
+        cost: centsToInput(variant.costCents),
+        stock: variant.stock === null ? "" : String(variant.stock),
+      })),
       leadDays: product.leadDays,
       supplierStock: product.supplierStock,
       active: product.active,
@@ -124,12 +157,23 @@ export function ProductFormPage() {
         slug: draft.slug,
         description: draft.description,
         category: draft.category,
-        imageUrl: draft.imageUrl,
+        imageUrl: draft.images[0] ?? "",
+        images: draft.images,
         motif: draft.motif,
         swatch: draft.swatch,
         supplierSku: draft.supplierSku,
         priceCents: eurosToCents(draft.price),
         costCents: eurosToCents(draft.cost),
+        stock: stockFromText(draft.stock),
+        variants: draft.variants.map((variant) => ({
+          id: variant.id,
+          size: variant.size,
+          color: variant.color,
+          supplierSku: variant.supplierSku,
+          priceCents: eurosToCents(variant.price),
+          costCents: eurosToCents(variant.cost),
+          stock: stockFromText(variant.stock),
+        })),
         leadDays: Number(draft.leadDays),
         supplierStock: draft.supplierStock,
         active: draft.active,
@@ -141,6 +185,48 @@ export function ProductFormPage() {
       setError(caught instanceof Error ? caught.message : "No pude guardar la pieza.");
       setPending(false);
     }
+  }
+
+  async function onFiles(files: FileList | null) {
+    if (!files || files.length === 0 || !draft) return;
+    setUploading(true);
+    setError("");
+    try {
+      const added: string[] = [];
+      for (const file of Array.from(files)) {
+        if (draft.images.length + added.length >= MAX_IMAGES) throw new Error(`Máximo ${MAX_IMAGES} fotos por pieza.`);
+        added.push(await uploadImage(file));
+      }
+      patch({ images: [...draft.images, ...added] });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No pude subir la foto.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function addImageUrl() {
+    if (!draft) return;
+    const clean = safeImage(imageUrlText);
+    if (!clean) {
+      setError("La foto tiene que ser una URL http o https.");
+      return;
+    }
+    if (draft.images.length >= MAX_IMAGES) {
+      setError(`Máximo ${MAX_IMAGES} fotos por pieza.`);
+      return;
+    }
+    setError("");
+    patch({ images: [...draft.images, clean] });
+    setImageUrlText("");
+  }
+
+  function patchVariant(index: number, partial: Partial<VariantDraft>) {
+    setDraft((current) =>
+      current
+        ? { ...current, variants: current.variants.map((variant, i) => (i === index ? { ...variant, ...partial } : variant)) }
+        : current,
+    );
   }
 
   async function onDelete() {
@@ -252,10 +338,125 @@ export function ProductFormPage() {
         <Field label="Color">
           <input type="color" value={draft.swatch} onChange={(event) => patch({ swatch: event.target.value })} />
         </Field>
-        <Field label="Foto (URL http o https), si ya tienes una">
-          <input value={draft.imageUrl} onChange={(event) => patch({ imageUrl: event.target.value })} />
+        <Field label="Stock en tienda (vacío = sin control)">
+          <input
+            type="number"
+            min={0}
+            value={draft.stock}
+            disabled={draft.variants.length > 0}
+            onChange={(event) => patch({ stock: event.target.value })}
+          />
         </Field>
       </div>
+      <p className="muted">
+        Con stock, cada pedido descuenta unidades y no se vende más de lo que hay. Al cancelar un pedido se devuelven.
+        {draft.variants.length > 0 ? " Con variantes, el stock se lleva en cada una." : ""}
+      </p>
+
+      <section className="form-section">
+        <h2>Fotos</h2>
+        <p className="muted">La primera es la portada. Hasta {MAX_IMAGES}.</p>
+        {draft.images.length > 0 ? (
+          <ul className="image-editor">
+            {draft.images.map((image, index) => (
+              <li key={image}>
+                <img src={safeImage(image) ?? ""} alt="" />
+                <span className="grow">{index === 0 ? "Portada · " : ""}{image.startsWith("data:") ? "Foto subida" : image}</span>
+                <button className="btn tiny" type="button" disabled={index === 0} onClick={() => patch({ images: moveItem(draft.images, index, -1) })} aria-label="Subir foto">
+                  ↑
+                </button>
+                <button className="btn tiny" type="button" disabled={index === draft.images.length - 1} onClick={() => patch({ images: moveItem(draft.images, index, 1) })} aria-label="Bajar foto">
+                  ↓
+                </button>
+                <button className="btn tiny danger" type="button" onClick={() => patch({ images: draft.images.filter((_, i) => i !== index) })}>
+                  Quitar
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="two">
+          <Field label="Subir fotos">
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              multiple
+              disabled={uploading || draft.images.length >= MAX_IMAGES}
+              onChange={(event) => {
+                void onFiles(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </Field>
+          <Field label="O pega una URL http o https">
+            <input
+              value={imageUrlText}
+              onChange={(event) => setImageUrlText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addImageUrl();
+                }
+              }}
+            />
+          </Field>
+        </div>
+        <button className="btn tiny" type="button" onClick={addImageUrl} disabled={!imageUrlText.trim()}>
+          Añadir URL
+        </button>
+        {uploading ? <p className="muted">Subiendo…</p> : null}
+      </section>
+
+      <section className="form-section">
+        <h2>Variantes</h2>
+        <p className="muted">
+          Talla y color con precio y stock propios. Sin variantes, la pieza se vende tal cual. Con variantes, el precio
+          de la ficha es el de la más barata.
+        </p>
+        {draft.variants.map((variant, index) => (
+          <div className="variant-row" key={variant.id ?? `nueva-${index}`}>
+            <Field label="Talla">
+              <input value={variant.size} onChange={(event) => patchVariant(index, { size: event.target.value })} />
+            </Field>
+            <Field label="Color">
+              <input value={variant.color} onChange={(event) => patchVariant(index, { color: event.target.value })} />
+            </Field>
+            <Field label="SKU">
+              <input value={variant.supplierSku} onChange={(event) => patchVariant(index, { supplierSku: event.target.value })} />
+            </Field>
+            <Field label="Precio (€)">
+              <input inputMode="decimal" value={variant.price} onChange={(event) => patchVariant(index, { price: event.target.value })} required />
+            </Field>
+            <Field label="Coste (€)">
+              <input inputMode="decimal" value={variant.cost} onChange={(event) => patchVariant(index, { cost: event.target.value })} required />
+            </Field>
+            <Field label="Stock">
+              <input type="number" min={0} value={variant.stock} onChange={(event) => patchVariant(index, { stock: event.target.value })} />
+            </Field>
+            <button
+              className="btn tiny danger"
+              type="button"
+              onClick={() => patch({ variants: draft.variants.filter((_, i) => i !== index) })}
+            >
+              Quitar
+            </button>
+          </div>
+        ))}
+        <button
+          className="btn"
+          type="button"
+          onClick={() =>
+            patch({
+              variants: [
+                ...draft.variants,
+                { size: "", color: "", supplierSku: "", price: draft.price, cost: draft.cost, stock: "" },
+              ],
+            })
+          }
+        >
+          Añadir variante
+        </button>
+      </section>
       <label className="check">
         <input type="checkbox" checked={draft.active} onChange={(event) => patch({ active: event.target.checked })} />
         Visible en la tienda

@@ -1,5 +1,6 @@
 import type { SeedMode } from "@/domain/setup/setup-config";
-import { DEMO_VERSION, freshDb, type DemoDb } from "./seed";
+import { migrateDemoDb } from "./demo-migrate";
+import { freshDb, type DemoDb } from "./seed";
 import { DEMO_DB_KEY } from "@/infrastructure/storage-keys";
 import { readSetup } from "@/infrastructure/setup/setup-store";
 
@@ -46,17 +47,17 @@ function browserStore(): DemoStore | null {
         return fresh;
       }
       try {
-        const parsed = JSON.parse(raw) as DemoDb;
-        if (
-          parsed.version !== DEMO_VERSION ||
-          !Array.isArray(parsed.products) ||
-          !Array.isArray(parsed.orders)
-        ) {
+        const parsed: unknown = JSON.parse(raw);
+        const migrated = migrateDemoDb(parsed);
+        if (!migrated) {
           const fresh = freshDb(currentSeed());
           storage.setItem(DEMO_DB_KEY, JSON.stringify(fresh));
           return fresh;
         }
-        return parsed;
+        if ((parsed as { version?: number }).version !== migrated.version) {
+          storage.setItem(DEMO_DB_KEY, JSON.stringify(migrated));
+        }
+        return migrated;
       } catch {
         const fresh = freshDb(currentSeed());
         storage.setItem(DEMO_DB_KEY, JSON.stringify(fresh));

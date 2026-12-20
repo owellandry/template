@@ -33,8 +33,12 @@ export function uniqueSlug(
   return slug;
 }
 
+const DATA_IMAGE = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+
+/** Acepta URLs http(s) y las imágenes en data URL que genera la subida del modo demo. */
 export function safeImage(url: string): string | null {
   if (!url.trim()) return null;
+  if (DATA_IMAGE.test(url.trim())) return url.trim();
   try {
     const parsed = new URL(url.trim());
     if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.toString();

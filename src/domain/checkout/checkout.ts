@@ -1,7 +1,7 @@
 import { isEmail } from "@/domain/shared/text";
 import type { CartLine } from "@/domain/cart/cart";
 
-export type PaymentMethod = "transferencia" | "contra_entrega";
+export type PaymentMethod = "transferencia" | "contra_entrega" | "tarjeta";
 
 export type CheckoutInput = {
   customerName: string;
@@ -13,18 +13,22 @@ export type CheckoutInput = {
   country: string;
   notes: string;
   paymentMethod: PaymentMethod;
+  /** El cliente recoge el pedido en la tienda: no hace falta dirección. */
+  pickup?: boolean;
+  couponCode?: string;
   items: CartLine[];
 };
 
-const payments = new Set<PaymentMethod>(["transferencia", "contra_entrega"]);
+const payments = new Set<PaymentMethod>(["transferencia", "contra_entrega", "tarjeta"]);
 
 export function assertBuyer(input: CheckoutInput): CheckoutInput {
   const customerName = input.customerName.trim();
   const customerEmail = input.customerEmail.trim().toLowerCase();
   const customerPhone = input.customerPhone.trim();
-  const addressLine = input.addressLine.trim();
-  const city = input.city.trim();
-  const postalCode = input.postalCode.trim();
+  const pickup = input.pickup === true;
+  const addressLine = input.addressLine.trim() || (pickup ? "Recogida en tienda" : "");
+  const city = input.city.trim() || (pickup ? "Recogida" : "");
+  const postalCode = input.postalCode.trim() || (pickup ? "00000" : "");
   const country = input.country.trim() || "España";
   const notes = input.notes.trim();
 
@@ -54,5 +58,7 @@ export function assertBuyer(input: CheckoutInput): CheckoutInput {
     postalCode,
     country,
     notes,
+    pickup,
+    couponCode: (input.couponCode ?? "").trim().toUpperCase().replace(/\s+/g, ""),
   };
 }

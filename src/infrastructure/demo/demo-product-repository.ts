@@ -10,13 +10,18 @@ export function createDemoProductRepository(store: DemoStore): ProductRepository
     async save(input) {
       const db = store.read();
       const normalized = normalizeProduct(input, db.products, db.suppliers);
+      const variants = normalized.variants.map((variant) => ({
+        ...variant,
+        id: variant.id || crypto.randomUUID(),
+      }));
       if (normalized.id) {
         const index = db.products.findIndex((product) => product.id === normalized.id);
         if (index < 0) throw new Error("Esa pieza ya no está.");
-        db.products[index] = { ...db.products[index], ...normalized, id: normalized.id };
+        db.products[index] = { ...db.products[index], ...normalized, variants, id: normalized.id };
       } else {
         db.products.unshift({
           ...normalized,
+          variants,
           id: crypto.randomUUID(),
           createdAt: new Date().toISOString(),
         });
