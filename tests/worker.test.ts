@@ -7,7 +7,8 @@ import type { Env, KvStore } from "../worker/env";
 import { handleRequest } from "../worker/index";
 import { createRateLimiter } from "../worker/rate-limit";
 import { DOCUMENT_CSP, securityHeaders } from "../worker/security";
-import { SETUP_KEY, type SetupDeps } from "../worker/setup-api";
+import type { AppDeps } from "../worker/router";
+import { SETUP_KEY } from "../worker/setup-api";
 
 const TOKEN = "token-de-instalacion-largo-123";
 
@@ -24,12 +25,13 @@ class FakeKv implements KvStore {
   }
 }
 
-function makeDeps(clock = { ms: Date.parse("2026-12-20T10:00:00.000Z") }): SetupDeps & { clock: { ms: number } } {
+function makeDeps(clock = { ms: Date.parse("2026-12-20T10:00:00.000Z") }): AppDeps & { clock: { ms: number } } {
   return {
     clock,
     now: () => new Date(clock.ms),
     requests: createRateLimiter({ limit: 60, windowMs: 60_000, now: () => clock.ms }),
     failures: createRateLimiter({ limit: 5, windowMs: 600_000, now: () => clock.ms }),
+    logSink: () => {},
   };
 }
 
@@ -268,11 +270,17 @@ describe("worker: seguridad", () => {
     }
   });
 
-  it("la CSP del documento permite Supabase y las fuentes, y nada más de terceros", () => {
+  it("la CSP del documento permite Supabase, fuentes, Stripe y analítica, y nada más de terceros", () => {
     assert.match(DOCUMENT_CSP, /connect-src 'self' https:\/\/\*\.supabase\.co wss:\/\/\*\.supabase\.co/);
     assert.match(DOCUMENT_CSP, /fonts\.googleapis\.com/);
     assert.match(DOCUMENT_CSP, /fonts\.gstatic\.com/);
-    assert.match(DOCUMENT_CSP, /script-src 'self'(;|$)/);
+    assert.match(
+      DOCUMENT_CSP,
+      /script-src 'self' https:\/\/js\.stripe\.com https:\/\/static\.cloudflareinsights\.com(;|$)/,
+    );
+    assert.match(DOCUMENT_CSP, /connect-src[^;]*https:\/\/api\.stripe\.com/);
+    assert.match(DOCUMENT_CSP, /frame-src https:\/\/js\.stripe\.com https:\/\/checkout\.stripe\.com/);
+    assert.doesNotMatch(DOCUMENT_CSP, /script-src[^;]*unsafe-inline/);
     assert.match(DOCUMENT_CSP, /frame-ancestors 'none'/);
     assert.doesNotMatch(DOCUMENT_CSP, /unsafe-eval/);
   });
