@@ -22,16 +22,16 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 
 ## Fase 0 · Fundaciones de calidad
 
-- [ ] **Lint y formato**: Biome (o ESLint + Prettier) con script `bun run lint` y `bun run format` · S · crítico
-- [ ] **CI**: GitHub Actions que corra typecheck, tests y build en cada push/PR · S · crítico
-- [ ] **Tests de dominio ampliados**: reglas de producto/proveedor, máquina de estados de pedido, precios límite · M · alto
-- [ ] **Tests de adaptadores**: repositorios demo con store en memoria, mapeadores de Supabase, `setup-store` · M · alto
+- [x] **Lint y formato**: Biome (o ESLint + Prettier) con script `bun run lint` y `bun run format` · S · crítico
+- [x] **CI**: GitHub Actions que corra typecheck, tests y build en cada push/PR · S · crítico
+- [x] **Tests de dominio ampliados**: reglas de producto/proveedor, máquina de estados de pedido, precios límite · M · alto
+- [ ] **Tests de adaptadores**: repositorios demo con store en memoria, mapeadores de Supabase, `setup-store` _(falta `setup-store`, va con Fase 1)_ · M · alto
 - [ ] **Tests de componentes**: React Testing Library para flujo de cesta y formularios · M · medio
 - [ ] **E2E**: Playwright con el flujo `/setup → demo → compra → panel` · L · alto
-- [ ] **Cobertura** y umbral mínimo · S · medio
-- [ ] **Error boundary** global + pantalla de error amable · S · alto
-- [ ] **`.editorconfig`, `engines`, `packageManager`** para fijar entorno · S · medio
-- [ ] **Hooks de git** (lefthook): lint y test antes de commit · S · bajo
+- [x] **Cobertura** y umbral mínimo · S · medio
+- [x] **Error boundary** global + pantalla de error amable · S · alto
+- [x] **`.editorconfig`, `engines`, `packageManager`** para fijar entorno · S · medio
+- [x] **Hooks de git** (lefthook): lint y test antes de commit · S · bajo
 
 ## Fase 1 · Instalación de verdad
 
@@ -145,7 +145,6 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - `lookup_order` no tiene rate limiting: permite probar combinaciones de número + correo.
 - El `setup` vive en localStorage: limpiar el navegador "desinstala" la tienda.
 - El worker no tiene cabeceras de seguridad ni CSP.
-- No hay error boundary: un error de render deja la pantalla en blanco.
 - La cuenta admin solo se crea a mano en Supabase.
 
 ## Decisiones pendientes

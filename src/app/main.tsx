@@ -5,6 +5,7 @@ import { App } from "./App";
 import { applyBrand } from "@/domain/shared/brand";
 import { readSetup } from "@/infrastructure/setup/setup-store";
 import { ShopProvider } from "@/application/shop/ShopProvider";
+import { ErrorBoundary } from "@/ui/components/ErrorBoundary";
 import "@/ui/styles/index.css";
 
 const setup = readSetup();
@@ -15,10 +16,12 @@ if (!root) throw new Error("No está el nodo root.");
 
 createRoot(root).render(
   <StrictMode>
-    <BrowserRouter>
-      <ShopProvider>
-        <App />
-      </ShopProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <ShopProvider>
+          <App />
+        </ShopProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </StrictMode>,
 );
