@@ -60,16 +60,16 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [ ] **Emails transaccionales** (confirmación, enviado, entregado) con Resend o Cloudflare Email · L · alto
 - [ ] **Cuenta de cliente**: registro, login e historial de pedidos · L · alto
 - [ ] **Devoluciones y reembolsos** · M · medio
-- [ ] **Páginas legales**: términos, privacidad, cookies, aviso legal, devoluciones · M · crítico
-- [ ] **Consentimiento de cookies** (si se añade analítica) · S · alto
-- [ ] **SEO**: metadatos por ruta, Open Graph, `sitemap.xml`, `robots.txt`, JSON-LD de producto · M · alto
+- [x] **Páginas legales**: términos, privacidad, cookies, aviso legal, devoluciones _(plantillas en `/legal/:slug` con los datos de la marca; las debe revisar un profesional)_ · M · crítico
+- [x] **Consentimiento de cookies** (si se añade analítica): banner y `hasConsent('analytics')` · S · alto
+- [ ] **SEO**: metadatos por ruta, Open Graph, `sitemap.xml`, `robots.txt`, JSON-LD de producto _(hecho salvo servir `/sitemap.xml` desde el Worker: ver `docs/contracts/sitemap.md`)_ · M · alto
 - [ ] **Búsqueda y filtros**: mejor búsqueda, orden, rango de precio, paginación · M · medio
 - [ ] **Relacionados y vistos hace poco** · S · medio
 - [ ] **Favoritos / lista de deseos** · M · bajo
-- [ ] **Newsletter** · S · bajo
-- [ ] **i18n y multi-moneda** (opcional si el negocio es solo España) · L · bajo
-- [ ] **Accesibilidad**: auditoría axe, navegación por teclado, contraste · M · alto
-- [ ] **PWA**: manifest e instalación en móvil (opcional) · S · bajo
+- [ ] **Newsletter** _(alta con consentimiento hecha, demo y Supabase; falta el doble opt-in, que necesita emails)_ · S · bajo
+- [ ] **i18n y multi-moneda** _(infraestructura mínima: `t`, diccionario `es`, formato de dinero por locale; solo migrados StoreShell y páginas nuevas)_ (opcional si el negocio es solo España) · L · bajo
+- [ ] **Accesibilidad**: auditoría axe, navegación por teclado, contraste _(revisión de código y arreglos hechos, ver `docs/a11y.md`; falta pasar axe y lector de pantalla, y las páginas de comercio)_ · M · alto
+- [x] **PWA**: manifest, iconos y service worker mínimo (solo `/assets/*`) · S · bajo
 
 ## Fase 3 · Panel
 

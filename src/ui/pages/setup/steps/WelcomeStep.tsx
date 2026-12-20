@@ -38,7 +38,7 @@ export function WelcomeStep({ requiresToken, token, onToken, source, notice, res
           <span>04</span> Revisión e instalación
         </li>
       </ol>
-      {notice ? <p className="form-error">{notice}</p> : null}
+      {notice ? <p className="form-error" role="alert">{notice}</p> : null}
       {requiresToken ? (
         <div className="setup-grid">
           <Field label="Token de instalación">
