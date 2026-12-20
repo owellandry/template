@@ -785,3 +785,46 @@ textarea { min-height: 110px; resize: vertical; }
   .setup-actions { justify-content: stretch; }
   .setup-actions .btn { flex: 1; }
 }
+
+/* ============================================================
+   Pantalla de error global
+   ============================================================ */
+.error-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--white);
+}
+.error-card {
+  width: min(100%, 520px);
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+}
+.error-card h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); }
+.error-mark {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-card);
+  background: var(--maiz);
+  color: var(--ink);
+}
+.error-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.error-detail {
+  width: 100%;
+  margin: 18px 0 0;
+  padding: 12px;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+}
