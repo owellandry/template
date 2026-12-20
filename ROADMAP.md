@@ -56,7 +56,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [ ] **Stock real**: descontar al crear pedido, reservas y bloqueo de sobreventa · L · crítico
 - [ ] **Cupones y descuentos** · M · alto
 - [ ] **Envío por zona** y opción de recogida · M · alto
-- [ ] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto
+- [ ] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *en espera de decisión*
 - [ ] **Emails transaccionales** (confirmación, enviado, entregado) con Resend o Cloudflare Email · L · alto
 - [ ] **Cuenta de cliente**: registro, login e historial de pedidos · L · alto
 - [ ] **Devoluciones y reembolsos** · M · medio
@@ -82,7 +82,8 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [ ] **Proveedores**: histórico por proveedor, plazo real, pedidos asociados · M · medio
 - [ ] **Clientes**: listado agregado desde pedidos y su historial · M · medio
 - [ ] **Informes**: ventas, margen, top piezas, gráficas por mes · L · alto
-- [ ] **Gestión de admins y roles** desde el panel · M · medio
+- [ ] **Gestión de admins y roles** desde el panel (super admin, admin, cliente) · M · medio
+- [ ] **Editor de tema desde el panel**: header, navbar, footer, colores y tipografía sobre componentes prehechos · L · alto
 - [ ] **Auditoría** de cambios del panel · M · bajo
 - [ ] **Notificaciones en tiempo real** de pedidos nuevos (Supabase Realtime) · M · medio
 - [ ] **Ajustes completos**: marca, IBAN, envío, pagos, datos, backups, reset demo · M · alto
