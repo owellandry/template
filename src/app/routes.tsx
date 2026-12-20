@@ -28,6 +28,7 @@ const ProductPage = chunk(() => import("@/ui/pages/store/ProductPage"), "Product
 const CartPage = chunk(() => import("@/ui/pages/store/CartPage"), "CartPage");
 const CheckoutPage = chunk(() => import("@/ui/pages/store/CheckoutPage"), "CheckoutPage");
 const ThanksPage = chunk(() => import("@/ui/pages/store/ThanksPage"), "ThanksPage");
+const LegalPage = chunk(() => import("@/ui/pages/store/LegalPage"), "LegalPage");
 const TrackPage = chunk(() => import("@/ui/pages/store/TrackPage"), "TrackPage");
 
 // Panel
@@ -52,6 +53,7 @@ export const publicRoutes: RouteObject[] = [
       { path: "pago", element: <CheckoutPage /> },
       { path: "gracias/:number", element: <ThanksPage /> },
       { path: "seguimiento", element: <TrackPage /> },
+      { path: "legal/:slug", element: <LegalPage /> },
     ],
   },
 ];
