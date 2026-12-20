@@ -6,7 +6,8 @@ import type { StoreSettings } from "@/application/ports/settings-repository";
 import type { Coupon, CouponInput, PublicCoupon } from "@/domain/coupon/coupon";
 import type { CartLine } from "@/domain/cart/cart";
 import type { CheckoutInput } from "@/domain/checkout/checkout";
-import type { Order, OrderStatus, PublicOrder, ReturnReason } from "@/domain/order/order";
+import type { Invoice } from "@/domain/order/invoice";
+import type { NewOrderNotice, Order, OrderEvent, OrderPatch, PublicOrder, ReturnReason } from "@/domain/order/order";
 import type { Product, ProductInput } from "@/domain/product/product";
 import type { Supplier, SupplierInput } from "@/domain/supplier/supplier";
 
@@ -49,7 +50,16 @@ export type ShopValue = {
   deleteProduct: (id: string) => Promise<void>;
   saveSupplier: (input: SupplierInput) => Promise<void>;
   deleteSupplier: (id: string) => Promise<void>;
-  updateOrder: (id: string, patch: { status: OrderStatus; supplierRef: string }) => Promise<void>;
+  updateOrder: (id: string, patch: OrderPatch) => Promise<void>;
+  /** Historial de estados de un pedido, o de todos si no se da id. */
+  orderEvents: (orderId?: string) => Promise<OrderEvent[]>;
+  getInvoice: (orderId: string) => Promise<Invoice | null>;
+  issueInvoice: (orderId: string, vatBp: number) => Promise<Invoice>;
+  sendToSupplier: (orderId: string, supplierId: string) => Promise<{ sentAt: string; simulated: boolean }>;
+  resendCustomerEmail: (orderId: string, event: string) => Promise<{ simulated: boolean }>;
+  /** Pedidos nuevos que han entrado mientras el panel estaba abierto (Realtime). */
+  newOrders: NewOrderNotice[];
+  clearNewOrders: () => void;
   resetDemo: () => Promise<void>;
 };
 

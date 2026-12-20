@@ -40,3 +40,10 @@ Idempotencia: `email:<evento>:<pedido>` en KV (30 días). La cola reintenta con 
 6. Guarda. Para probar, crea un pedido de prueba y mira `bunx cf workers tail` (o los logs del Worker): verás `email_sent` o `email_queued`.
 
 Sin `RESEND_API_KEY` el adaptador de consola escribe solo el asunto en los logs (con `DEV_MODE` también el texto), así que se puede probar todo el flujo sin enviar nada.
+
+## Endpoints del panel (solo admin)
+
+Los usa el panel con el JWT de Supabase del admin (`Authorization: Bearer <jwt>`, se comprueba `profiles.role = 'admin'`) y exigen mismo origen y `SUPABASE_SERVICE_ROLE_KEY`. Sin sesión de admin responden `401`; sin la clave, `503`. El secreto del webhook no sale del Worker.
+
+- `POST /api/emails/supplier-order` `{ "orderId", "supplierId" }`: envía al correo del taller (`suppliers.contact_email`) las piezas suyas del pedido, sin precios (plantilla `renderSupplierOrderEmail`), y anota `orders.supplier_sent_at`. Se puede repetir. `502` si el proveedor de email falla (no se anota la fecha).
+- `POST /api/admin/emails/order-event` `{ "orderId", "event" }`: reenvía al cliente el email de ese evento saltándose la idempotencia de KV.
