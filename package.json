@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "deploy": "bun run build && cf deploy --prebuilt",
     "test": "node scripts/run-tests.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.tests.json",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "biome lint .",
     "format": "biome format .",
     "format:write": "biome format --write .",

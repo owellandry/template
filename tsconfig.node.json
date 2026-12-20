@@ -12,5 +12,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["vite.config.ts", "worker"]
+  "include": ["vite.config.ts", "cloudflare.config.ts"]
 }
