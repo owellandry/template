@@ -99,7 +99,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Rate limiting**: binding de Cloudflare con caída a memoria (setup, pagos, imágenes, emails) y límite de intentos en `lookup_order` · S · alto
 - [x] **Cabeceras de seguridad y CSP** en el Worker y en `public/_headers` · S · alto
 - [x] **Dominio propio, staging y producción** con despliegues de vista previa · M · alto — config y workflow manual hechos; sin probar contra una cuenta real
-- [ ] **Analítica** privada (Cloudflare Web Analytics o Umami) · S · medio — token y CSP listos; falta cargar el script en la interfaz tras el consentimiento
+- [x] **Analítica** privada (Cloudflare Web Analytics o Umami) · S · medio — token en `GET /api/public-config`, script solo con consentimiento y se quita al revocar; Umami no implementado
 - [x] **Monitorización de errores** (Sentry) y de disponibilidad · S · alto — Worker y /api/health; el navegador aún no reporta
 - [x] **Backups de Supabase** y plan de restauración · S · crítico — docs/backups.md y scripts/backup.sh
 - [x] **Logs estructurados** en el Worker · S · medio
