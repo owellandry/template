@@ -459,6 +459,37 @@ grant execute on function public.place_order(jsonb) to anon, authenticated;
 grant execute on function public.lookup_order(text, text) to anon, authenticated;
 grant execute on function public.claim_first_admin() to authenticated;
 
+-- Limpieza diaria que lanza el cron del Worker (worker/cron.ts, docs/contracts/cron.md).
+-- Solo la service role puede ejecutarla. Si existe public.stock_reservations (con
+-- expires_at), borra también las reservas caducadas.
+create or replace function public.cleanup_expired()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  attempts_deleted integer := 0;
+  reservations_deleted integer := 0;
+begin
+  delete from public.lookup_attempts where attempted_at < now() - interval '1 day';
+  get diagnostics attempts_deleted = row_count;
+
+  if to_regclass('public.stock_reservations') is not null then
+    execute 'delete from public.stock_reservations where expires_at < now()';
+    get diagnostics reservations_deleted = row_count;
+  end if;
+
+  return jsonb_build_object(
+    'lookup_attempts', attempts_deleted,
+    'stock_reservations', reservations_deleted
+  );
+end;
+$;
+
+revoke all on function public.cleanup_expired() from public, anon, authenticated;
+grant execute on function public.cleanup_expired() to service_role;
+
 alter table public.suppliers enable row level security;
 alter table public.products enable row level security;
 alter table public.orders enable row level security;
