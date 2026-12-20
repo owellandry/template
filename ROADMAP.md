@@ -66,7 +66,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Búsqueda y filtros**: mejor búsqueda, orden, rango de precio, paginación · M · medio
 - [x] **Relacionados y vistos hace poco** · S · medio
 - [x] **Favoritos / lista de deseos** · M · bajo · *en localStorage; falta enlazar `/favoritos` desde la cabecera (StoreShell)*
-- [ ] **Newsletter** _(alta con consentimiento hecha, demo y Supabase; falta el doble opt-in, que necesita emails)_ · S · bajo
+- [x] **Newsletter** _(doble opt-in por el Worker, baja con enlace; en demo se confirma al instante; ver `docs/contracts/newsletter.md`)_ · S · bajo
 - [ ] **i18n y multi-moneda** _(infraestructura mínima: `t`, diccionario `es`, formato de dinero por locale; solo migrados StoreShell y páginas nuevas)_ (opcional si el negocio es solo España) · L · bajo
 - [ ] **Accesibilidad**: auditoría axe, navegación por teclado, contraste _(revisión de código y arreglos hechos, ver `docs/a11y.md`; falta pasar axe y lector de pantalla, y las páginas de comercio)_ · M · alto
 - [x] **PWA**: manifest, iconos y service worker mínimo (solo `/assets/*`) · S · bajo

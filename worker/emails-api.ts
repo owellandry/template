@@ -66,7 +66,7 @@ type OrderRow = {
   tracking_carrier?: string | null;
 };
 
-async function loadBrand(env: Env, fallbackUrl: string): Promise<EmailBrand> {
+export async function loadBrand(env: Env, fallbackUrl: string): Promise<EmailBrand> {
   const installed = env.SETUP_KV ? await loadInstalled(env.SETUP_KV).catch(() => null) : null;
   return {
     name: installed?.brand.name || "Casa Lote",

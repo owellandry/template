@@ -1247,8 +1247,10 @@ on conflict (id) do nothing;
 -- where id = (select id from auth.users where email = 'tu@correo.com');
 
 -- ---------------------------------------------------------------------------
--- Newsletter: alta anónima con consentimiento, lectura solo para admins.
--- confirmed_at queda vacío hasta que exista el doble opt-in (requiere emails).
+-- Newsletter con doble opt-in: el alta pasa por el Worker (POST /api/newsletter/subscribe), que usa las
+-- RPC newsletter_subscribe / newsletter_confirm / newsletter_unsubscribe con la service role. El insert
+-- anónimo directo está cerrado: nadie puede apuntar correos ajenos sin que el dueño confirme.
+-- confirmed_at queda vacío hasta que el suscriptor pulsa el enlace del correo.
 -- ---------------------------------------------------------------------------
 create table if not exists public.newsletter_subscribers (
   id uuid primary key default gen_random_uuid(),
@@ -1264,10 +1266,12 @@ create unique index if not exists newsletter_subscribers_email_key on public.new
 
 alter table public.newsletter_subscribers enable row level security;
 
+-- Token secreto por suscriptor: sirve para confirmar y para darse de baja desde el correo.
+alter table public.newsletter_subscribers add column if not exists token text not null
+  default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+create unique index if not exists newsletter_subscribers_token_key on public.newsletter_subscribers (token);
+
 drop policy if exists "alta anonima en la newsletter" on public.newsletter_subscribers;
-create policy "alta anonima en la newsletter" on public.newsletter_subscribers
-  for insert to anon, authenticated
-  with check (confirmed_at is null);
 
 drop policy if exists "admin lee la newsletter" on public.newsletter_subscribers;
 create policy "admin lee la newsletter" on public.newsletter_subscribers
@@ -1280,5 +1284,58 @@ create policy "admin borra de la newsletter" on public.newsletter_subscribers
   using (public.is_admin());
 
 revoke all on public.newsletter_subscribers from anon, authenticated;
-grant insert (email, consent_at) on public.newsletter_subscribers to anon, authenticated;
 grant select, delete on public.newsletter_subscribers to authenticated;
+
+-- Alta pendiente (o reenvío si sigue sin confirmar). Devuelve el estado y el token para el enlace del correo.
+create or replace function public.newsletter_subscribe(p_email text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  s public.newsletter_subscribers%rowtype;
+  e text := lower(trim(p_email));
+begin
+  select * into s from public.newsletter_subscribers where email = e for update;
+  if not found then
+    insert into public.newsletter_subscribers (email) values (e) returning * into s;
+  elsif s.confirmed_at is null then
+    update public.newsletter_subscribers set consent_at = now() where id = s.id returning * into s;
+  end if;
+  return jsonb_build_object('status', case when s.confirmed_at is null then 'pending' else 'confirmed' end, 'token', s.token);
+end;
+$$;
+
+-- Confirma el alta con el token del correo. Devuelve false si el token no existe.
+create or replace function public.newsletter_confirm(p_token text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.newsletter_subscribers set confirmed_at = coalesce(confirmed_at, now()) where token = p_token;
+  return found;
+end;
+$$;
+
+-- Baja con el token del correo: borra al suscriptor (se puede volver a apuntar después).
+create or replace function public.newsletter_unsubscribe(p_token text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.newsletter_subscribers where token = p_token;
+  return found;
+end;
+$$;
+
+revoke all on function public.newsletter_subscribe(text) from public, anon, authenticated;
+revoke all on function public.newsletter_confirm(text) from public, anon, authenticated;
+revoke all on function public.newsletter_unsubscribe(text) from public, anon, authenticated;
+grant execute on function public.newsletter_subscribe(text) to service_role;
+grant execute on function public.newsletter_confirm(text) to service_role;
+grant execute on function public.newsletter_unsubscribe(text) to service_role;

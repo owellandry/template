@@ -133,6 +133,8 @@ El Worker organiza la API en módulos con un router pequeño (`worker/router.ts`
 |---|---|---|
 | `GET /api/health` | versión, entorno, comprobaciones de KV y Supabase (503 si algo configurado falla) | siempre |
 | `GET /sitemap.xml` | rutas estáticas y productos activos (clave anon) | siempre |
+| `POST /api/newsletter/subscribe`, `GET /api/newsletter/confirm\|unsubscribe` | doble opt-in de la newsletter (correo de confirmación con Resend o consola), ver `docs/contracts/newsletter.md` | `SUPABASE_SERVICE_ROLE_KEY` |
+| `GET /api/public-config` | token público de analítica | `CF_ANALYTICS_TOKEN` (opcional) |
 | `GET /api/payments/config`, `POST /api/payments/checkout-session`, `POST /api/payments/webhook` | Stripe Checkout por REST, firma HMAC, y RPC `mark_order_paid` / `release_unpaid_order` | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` |
 | `POST /api/emails/order-event` | emails de pedido (Resend o consola), con cola opcional | `EMAIL_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` (+ `RESEND_API_KEY`, `MAIL_FROM`) |
 | `POST /api/images`, `GET /images/*` | imágenes de producto en R2 (solo el admin sube) | binding `IMAGES` |
