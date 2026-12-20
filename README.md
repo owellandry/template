@@ -135,6 +135,8 @@ El Worker organiza la API en módulos con un router pequeño (`worker/router.ts`
 | `GET /sitemap.xml` | rutas estáticas y productos activos (clave anon) | siempre |
 | `GET /api/payments/status`, `POST /api/payments/checkout-session`, `POST /api/payments/webhook` | Stripe Checkout por REST, con firma HMAC y pedido leído de Supabase | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` |
 | `POST /api/emails/order-event` | emails de pedido (Resend o consola), con cola opcional | `EMAIL_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` (+ `RESEND_API_KEY`, `MAIL_FROM`) |
+| `POST /api/emails/supplier-order` | manda el pedido al taller por email (solo admin, JWT de Supabase) | `SUPABASE_SERVICE_ROLE_KEY` (+ `RESEND_API_KEY`, `MAIL_FROM`) |
+| `POST /api/admin/emails/order-event` | reenvía al cliente el email de un evento (solo admin; no expone el secreto del webhook) | `SUPABASE_SERVICE_ROLE_KEY` (+ `RESEND_API_KEY`, `MAIL_FROM`) |
 | `POST /api/images`, `GET /images/*` | imágenes de producto en R2 (solo el admin sube) | binding `IMAGES` |
 
 - Cron diario: limpieza (`cleanup_expired()`) y recordatorio de pago (`docs/contracts/cron.md`).
@@ -194,3 +196,12 @@ Arquitectura hexagonal con módulos pequeños, divididos por concepto:
 - `docs/contracts/` — contratos entre la tienda y el Worker (pagos).
 
 El plan de lo que falta está en `ROADMAP.md`.
+
+### Panel de pedidos
+
+- **Lista de pedidos**: búsqueda por número, nombre o correo, filtros por estado y fechas (quedan en la URL, se pueden compartir), acciones en lote con confirmación y exportación a CSV (`;`, UTF-8 con BOM, abre bien en Excel).
+- **Ficha del pedido**: historial de estados (tabla `order_events`, con trigger en `orders`), seguimiento editable (`tracking_*`, lo usa el email de envío), cancelar y reembolsar con motivo obligatorio, envío del pedido al taller por email y reenvío de emails al cliente.
+- **Albarán y factura** (`/admin/pedidos/:id/albaran` y `/factura`): imprimibles. La factura usa los datos fiscales de la marca, desglosa el IVA (precios con IVA incluido, 21 % por defecto, se elige al emitir) con redondeo por línea y se numera por serie `F<año>` sin huecos con la función SQL `issue_invoice` (en demo, un contador). No incluye facturación electrónica (Veri*factu).
+- **Clientes** (`/admin/clientes`) se agrupan por correo desde los pedidos; **Proveedores** muestra pedidos, importes y plazo real medio (del envío al taller a «en tránsito»).
+- **Avisos de pedidos nuevos**: con Supabase llegan por Realtime (la migración añade `orders` a la publicación `supabase_realtime`); en demo, entre pestañas con el evento `storage`. El sonido es opcional y está desactivado por defecto.
+- Vuelve a ejecutar `supabase/schema.sql` (idempotente) para añadir `order_events`, `invoices`, `change_order_status`, `issue_invoice` y las columnas de seguimiento. Los datos demo del navegador se migran solos.

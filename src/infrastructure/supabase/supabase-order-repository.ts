@@ -1,9 +1,20 @@
 import type { OrderRepository } from "@/application/ports/order-repository";
 import { assertBuyer } from "@/domain/checkout/checkout";
 import { normalizeReturnRequest } from "@/domain/order/returns";
+import { adminPost } from "./admin-api";
 import { supabase } from "./supabase-client";
 import { raise } from "./supabase-errors";
-import { toOrder, toPublicOrder, type LookupRow, type OrderRow } from "./supabase-rows";
+import {
+  toInvoice,
+  toNewOrderNotice,
+  toOrder,
+  toOrderEvent,
+  toPublicOrder,
+  type InvoiceRow,
+  type LookupRow,
+  type OrderEventRow,
+  type OrderRow,
+} from "./supabase-rows";
 
 export function createSupabaseOrderRepository(): OrderRepository {
   return {
@@ -50,10 +61,19 @@ export function createSupabaseOrderRepository(): OrderRepository {
       return toPublicOrder(data as LookupRow);
     },
     async update(id, patch) {
-      const { error } = await supabase()
-        .from("orders")
-        .update({ status: patch.status, supplier_ref: patch.supplierRef.trim().slice(0, 80) })
-        .eq("id", id);
+      const note = patch.note ?? "";
+      // El cambio de estado va por RPC: deja quién, cuándo y el motivo en order_events.
+      const changed = await supabase().rpc("change_order_status", {
+        p_order_id: id,
+        p_status: patch.status,
+        p_note: note.trim().slice(0, 300),
+      });
+      raise(changed.error);
+      const values: Record<string, unknown> = { supplier_ref: patch.supplierRef.trim().slice(0, 80) };
+      if (patch.trackingNumber !== undefined) values.tracking_number = patch.trackingNumber.trim().slice(0, 60);
+      if (patch.trackingUrl !== undefined) values.tracking_url = patch.trackingUrl.trim().slice(0, 300);
+      if (patch.trackingCarrier !== undefined) values.tracking_carrier = patch.trackingCarrier.trim().slice(0, 60);
+      const { error } = await supabase().from("orders").update(values).eq("id", id);
       raise(error);
     },
     async requestReturn(number, email, input) {
@@ -73,6 +93,44 @@ export function createSupabaseOrderRepository(): OrderRepository {
         p_note: note.trim().slice(0, 300),
       });
       raise(error);
+    },
+    async events(orderId) {
+      let query = supabase().from("order_events").select("*").order("created_at", { ascending: true });
+      query = orderId ? query.eq("order_id", orderId) : query.limit(5000);
+      const { data, error } = await query;
+      raise(error);
+      return ((data ?? []) as OrderEventRow[]).map(toOrderEvent);
+    },
+    async getInvoice(orderId) {
+      const { data, error } = await supabase().from("invoices").select("*").eq("order_id", orderId).maybeSingle();
+      raise(error);
+      return data ? toInvoice(data as InvoiceRow) : null;
+    },
+    async issueInvoice(orderId, vatBp) {
+      const { data, error } = await supabase().rpc("issue_invoice", { p_order_id: orderId, p_vat_bp: vatBp });
+      raise(error);
+      return toInvoice(data as InvoiceRow);
+    },
+    async sendToSupplier(orderId, supplierId) {
+      const result = await adminPost<{ sentAt: string }>("/api/emails/supplier-order", { orderId, supplierId });
+      return { sentAt: result.sentAt, simulated: false };
+    },
+    async resendCustomerEmail(orderId, event) {
+      await adminPost("/api/admin/emails/order-event", { orderId, event });
+      return { simulated: false };
+    },
+    subscribeNew(onNew) {
+      const client = supabase();
+      const channel = client
+        .channel("orders-nuevos")
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "orders" }, (payload) => {
+          const notice = toNewOrderNotice(payload.new as Partial<OrderRow>);
+          if (notice) onNew(notice);
+        })
+        .subscribe();
+      return () => {
+        void client.removeChannel(channel);
+      };
     },
   };
 }

@@ -41,6 +41,10 @@ const ProductsPage = chunk(() => import("@/ui/pages/admin/ProductsPage"), "Produ
 const ProductFormPage = chunk(() => import("@/ui/pages/admin/ProductFormPage"), "ProductFormPage");
 const SuppliersPage = chunk(() => import("@/ui/pages/admin/SuppliersPage"), "SuppliersPage");
 const SettingsPage = chunk(() => import("@/ui/pages/admin/SettingsPage"), "SettingsPage");
+const DeliveryNotePage = chunk(() => import("@/ui/pages/admin/OrderDocumentPages"), "DeliveryNotePage");
+const InvoicePage = chunk(() => import("@/ui/pages/admin/OrderDocumentPages"), "InvoicePage");
+const CustomersPage = chunk(() => import("@/ui/pages/admin/CustomersPage"), "CustomersPage");
+const CustomerPage = chunk(() => import("@/ui/pages/admin/CustomersPage"), "CustomerPage");
 const CouponsPage = chunk(() => import("@/ui/pages/admin/CouponsPage"), "CouponsPage");
 
 /** Rutas públicas: la tienda, envuelta en su layout. */
@@ -73,6 +77,10 @@ export const privateRoutes: RouteObject[] = [
       { index: true, element: <DashboardPage /> },
       { path: "pedidos", element: <OrdersPage /> },
       { path: "pedidos/:id", element: <OrderPage /> },
+      { path: "pedidos/:id/albaran", element: <DeliveryNotePage /> },
+      { path: "pedidos/:id/factura", element: <InvoicePage /> },
+      { path: "clientes", element: <CustomersPage /> },
+      { path: "clientes/:email", element: <CustomerPage /> },
       { path: "productos", element: <ProductsPage /> },
       { path: "productos/:id", element: <ProductFormPage /> },
       { path: "proveedores", element: <SuppliersPage /> },

@@ -1282,3 +1282,184 @@ create policy "admin borra de la newsletter" on public.newsletter_subscribers
 revoke all on public.newsletter_subscribers from anon, authenticated;
 grant insert (email, consent_at) on public.newsletter_subscribers to anon, authenticated;
 grant select, delete on public.newsletter_subscribers to authenticated;
+
+-- ===== Fase 3 · pedidos: historial de estados, seguimiento, facturas y avisos en tiempo real =====
+
+alter table public.orders add column if not exists tracking_number text not null default '';
+alter table public.orders add column if not exists tracking_url text not null default '';
+alter table public.orders add column if not exists tracking_carrier text not null default '';
+alter table public.orders add column if not exists supplier_sent_at timestamptz;
+alter table public.orders drop constraint if exists orders_tracking_len;
+alter table public.orders add constraint orders_tracking_len check (
+  char_length(tracking_number) <= 60 and char_length(tracking_url) <= 300 and char_length(tracking_carrier) <= 60
+);
+
+create table if not exists public.order_events (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders (id) on delete cascade,
+  actor text not null default '',
+  from_status text,
+  to_status text not null,
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  constraint order_events_note_len check (char_length(note) <= 300)
+);
+create index if not exists order_events_order_idx on public.order_events (order_id, created_at);
+
+-- Historial: se rellena solo con cada alta o cambio de estado. Quien lo hace sale del JWT:
+-- el correo del admin, «sistema» (service_role: Worker, cron) o «cliente» (anónimo).
+-- El motivo lo pasa change_order_status con un ajuste local de la transacción.
+create or replace function public.casa_lote_orders_log()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  claims jsonb := coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb;
+  who text;
+begin
+  who := case claims ->> 'role'
+    when 'authenticated' then coalesce(nullif(claims ->> 'email', ''), 'admin')
+    when 'service_role' then 'sistema'
+    else 'cliente'
+  end;
+  if tg_op = 'INSERT' then
+    insert into public.order_events (order_id, actor, from_status, to_status)
+      values (new.id, 'cliente', null, new.status);
+  elsif new.status is distinct from old.status then
+    insert into public.order_events (order_id, actor, from_status, to_status, note)
+      values (new.id, who, old.status, new.status, left(coalesce(current_setting('casa_lote.note', true), ''), 300));
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists casa_lote_orders_log on public.orders;
+create trigger casa_lote_orders_log
+  after insert or update of status on public.orders
+  for each row execute function public.casa_lote_orders_log();
+
+-- Pedidos anteriores a esta fase: una línea de «alta» para que la línea de tiempo no salga vacía.
+insert into public.order_events (order_id, actor, from_status, to_status, created_at)
+  select o.id, 'sistema', null, o.status, o.created_at
+  from public.orders o
+  where not exists (select 1 from public.order_events e where e.order_id = o.id);
+
+-- Cambio de estado del panel (solo admin) con motivo. Cancelar y reembolsar lo exigen.
+create or replace function public.change_order_status(p_order_id uuid, p_status text, p_note text default '')
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'No autorizado.';
+  end if;
+  if p_status in ('cancelado', 'reembolsado')
+    and (select status from public.orders where id = p_order_id) is distinct from p_status
+    and char_length(trim(coalesce(p_note, ''))) < 3 then
+    raise exception 'Escribe el motivo (mínimo 3 caracteres).';
+  end if;
+  perform set_config('casa_lote.note', left(trim(coalesce(p_note, '')), 300), true);
+  update public.orders set status = p_status where id = p_order_id;
+  if not found then
+    raise exception 'Ese pedido ya no está.';
+  end if;
+end;
+$$;
+
+-- Facturas: numeración correlativa por serie (F + año) sin huecos. El contador se bloquea
+-- con `for update`, así que dos emisiones a la vez no repiten ni saltan número. Idempotente.
+create table if not exists public.invoice_counters (
+  series text primary key,
+  last_number integer not null default 0
+);
+
+create table if not exists public.invoices (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null unique references public.orders (id) on delete restrict,
+  series text not null,
+  number integer not null,
+  vat_bp integer not null,
+  issued_at timestamptz not null default now(),
+  constraint invoices_vat check (vat_bp between 0 and 5000),
+  constraint invoices_unique_number unique (series, number)
+);
+
+create or replace function public.issue_invoice(p_order_id uuid, p_vat_bp integer default 2100)
+returns public.invoices
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.orders%rowtype;
+  inv public.invoices%rowtype;
+  yr text := 'F' || to_char(now() at time zone 'utc', 'YYYY');
+  n integer;
+begin
+  if not public.is_admin() then
+    raise exception 'No autorizado.';
+  end if;
+  select * into o from public.orders where id = p_order_id for update;
+  if not found then
+    raise exception 'Ese pedido ya no está.';
+  end if;
+  select * into inv from public.invoices where order_id = p_order_id;
+  if found then
+    return inv;
+  end if;
+  if o.status in ('cancelado', 'reembolsado') then
+    raise exception 'Un pedido cancelado o reembolsado no se factura.';
+  end if;
+  if p_vat_bp is null or p_vat_bp < 0 or p_vat_bp > 5000 then
+    raise exception 'El IVA no es válido.';
+  end if;
+  insert into public.invoice_counters (series, last_number) values (yr, 0) on conflict (series) do nothing;
+  update public.invoice_counters set last_number = last_number + 1 where series = yr returning last_number into n;
+  insert into public.invoices (order_id, series, number, vat_bp) values (p_order_id, yr, n, p_vat_bp)
+    returning * into inv;
+  return inv;
+end;
+$$;
+
+alter table public.order_events enable row level security;
+alter table public.invoice_counters enable row level security;
+alter table public.invoices enable row level security;
+
+drop policy if exists "admin lee el historial" on public.order_events;
+create policy "admin lee el historial" on public.order_events
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "admin lee facturas" on public.invoices;
+create policy "admin lee facturas" on public.invoices
+  for select to authenticated
+  using (public.is_admin());
+
+revoke all on public.order_events from anon, authenticated;
+revoke all on public.invoice_counters from anon, authenticated;
+revoke all on public.invoices from anon, authenticated;
+grant select on public.order_events to authenticated;
+grant select on public.invoices to authenticated;
+
+revoke all on function public.casa_lote_orders_log() from public, anon, authenticated;
+revoke all on function public.change_order_status(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.issue_invoice(uuid, integer) from public, anon, authenticated;
+grant execute on function public.change_order_status(uuid, text, text) to authenticated;
+grant execute on function public.issue_invoice(uuid, integer) to authenticated;
+
+-- Realtime: el admin recibe los pedidos nuevos (la RLS de `orders` ya limita quién los ve).
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'orders'
+    ) then
+    alter publication supabase_realtime add table public.orders;
+  end if;
+end;
+$$;

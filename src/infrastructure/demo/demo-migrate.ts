@@ -30,6 +30,10 @@ function upgradeOrder(raw: Loose): Order {
     couponCode: order.couponCode ?? "",
     discountCents: order.discountCents ?? 0,
     returnRequest: order.returnRequest ?? null,
+    trackingNumber: order.trackingNumber ?? "",
+    trackingUrl: order.trackingUrl ?? "",
+    trackingCarrier: order.trackingCarrier ?? "",
+    supplierSentAt: order.supplierSentAt ?? null,
     items: (order.items ?? []).map((item) => ({
       ...item,
       variantId: item.variantId ?? null,
@@ -61,5 +65,7 @@ export function migrateDemoDb(raw: unknown): DemoDb | null {
         : defaultDemoSettings().shipping,
       cardEnabled: settings.cardEnabled === true,
     },
+    orderEvents: Array.isArray(raw.orderEvents) ? (raw.orderEvents as DemoDb["orderEvents"]) : [],
+    invoices: Array.isArray(raw.invoices) ? (raw.invoices as DemoDb["invoices"]) : [],
   };
 }

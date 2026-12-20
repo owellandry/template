@@ -66,7 +66,7 @@ type OrderRow = {
   tracking_carrier?: string | null;
 };
 
-async function loadBrand(env: Env, fallbackUrl: string): Promise<EmailBrand> {
+export async function loadBrand(env: Env, fallbackUrl: string): Promise<EmailBrand> {
   const installed = env.SETUP_KV ? await loadInstalled(env.SETUP_KV).catch(() => null) : null;
   return {
     name: installed?.brand.name || "Casa Lote",
@@ -84,13 +84,13 @@ export async function deliverOrderEmail(
   env: Env,
   fetchFn: typeof fetch,
   request: OrderEventRequest,
-  options: { mailer?: Mailer; fallbackUrl: string; logSink?: (line: string) => void },
+  options: { mailer?: Mailer; fallbackUrl: string; logSink?: (line: string) => void; force?: boolean },
 ): Promise<DeliverResult> {
   const db = await serviceClient(env, fetchFn);
   if (!db) return "disabled";
 
   const dedupeKey = `email:${request.event}:${request.orderId}`;
-  if (env.SETUP_KV && (await env.SETUP_KV.get(dedupeKey))) return "duplicate";
+  if (!options.force && env.SETUP_KV && (await env.SETUP_KV.get(dedupeKey))) return "duplicate";
 
   // `select=*` para tolerar columnas de seguimiento que se añadan al esquema más adelante.
   const orders = await db.select<OrderRow>("orders", `select=*&id=eq.${request.orderId}&limit=1`);
