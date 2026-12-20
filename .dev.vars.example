@@ -1,0 +1,5 @@
+# Copia este archivo a .dev.vars para el desarrollo local (vite dev).
+# En producción el secreto se crea con: bunx cf workers secrets update SETUP_TOKEN
+# Genera uno largo y aleatorio, por ejemplo: openssl rand -hex 32
+# Si lo dejas vacío en desarrollo, el asistente no pide token.
+SETUP_TOKEN=cambia-esto-por-un-valor-largo-y-aleatorio

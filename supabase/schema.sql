@@ -1,7 +1,9 @@
 -- Casa Lote: tienda + panel de dropshipping.
 -- Pégalo en Supabase → SQL Editor → Run.
--- Envío: 4,90 € por debajo de 50 €, gratis desde 50 €.
--- Esos números tienen que coincidir con src/lib/pricing.ts.
+-- Envío, moneda y métodos de pago salen de la tabla public.shop_settings (una sola fila).
+-- El instalador (/setup) la rellena con los mismos valores que usa la web
+-- (src/domain/pricing/pricing.ts lee de la configuración instalada). Por defecto: 4,90 €
+-- por debajo de 50 €, gratis desde 50 €, transferencia y contra entrega activas.
 
 create extension if not exists pgcrypto;
 
@@ -108,6 +110,36 @@ create table if not exists public.profiles (
   constraint profiles_role check (role in ('admin', 'customer'))
 );
 
+create table if not exists public.shop_settings (
+  id boolean primary key default true,
+  currency text not null default 'EUR',
+  shipping_cents integer not null default 490,
+  free_shipping_from_cents integer not null default 5000,
+  transfer_enabled boolean not null default true,
+  cod_enabled boolean not null default true,
+  updated_at timestamptz not null default now(),
+  constraint shop_settings_single_row check (id),
+  constraint shop_settings_currency check (currency in ('EUR', 'USD', 'GBP', 'MXN')),
+  constraint shop_settings_money check (
+    shipping_cents between 0 and 100000
+    and free_shipping_from_cents between 0 and 10000000
+  ),
+  constraint shop_settings_payment check (transfer_enabled or cod_enabled)
+);
+
+insert into public.shop_settings (id) values (true) on conflict (id) do nothing;
+
+-- Intentos fallidos de lookup_order: sirven para frenar la fuerza bruta (ver lookup_order).
+create table if not exists public.lookup_attempts (
+  id bigint generated always as identity primary key,
+  ip text not null,
+  order_number text not null,
+  attempted_at timestamptz not null default now()
+);
+
+create index if not exists lookup_attempts_ip_idx on public.lookup_attempts (ip, attempted_at desc);
+create index if not exists lookup_attempts_number_idx on public.lookup_attempts (order_number, attempted_at desc);
+
 create index if not exists products_supplier_idx on public.products (supplier_id);
 create index if not exists orders_created_idx on public.orders (created_at desc);
 create index if not exists orders_status_idx on public.orders (status);
@@ -173,6 +205,7 @@ declare
   notes text;
   phone text;
   payment text;
+  settings public.shop_settings%rowtype;
 begin
   if payload->'items' is null or jsonb_typeof(payload->'items') <> 'array' or jsonb_array_length(payload->'items') = 0 then
     raise exception 'La cesta está vacía.';
@@ -215,8 +248,20 @@ begin
   if char_length(notes) > 500 then
     raise exception 'La nota es demasiado larga.';
   end if;
-  if payment not in ('transferencia', 'contra_entrega') then
+  if payment is null or payment not in ('transferencia', 'contra_entrega') then
     raise exception 'Elige cómo vas a pagar.';
+  end if;
+
+  select * into settings from public.shop_settings where id;
+  if not found then
+    settings.shipping_cents := 490;
+    settings.free_shipping_from_cents := 5000;
+    settings.transfer_enabled := true;
+    settings.cod_enabled := true;
+  end if;
+  if (payment = 'transferencia' and not settings.transfer_enabled)
+     or (payment = 'contra_entrega' and not settings.cod_enabled) then
+    raise exception 'Ese método de pago no está disponible en esta tienda.';
   end if;
 
   for item in select value from jsonb_array_elements(payload->'items')
@@ -254,7 +299,7 @@ begin
     built_items := built_items || jsonb_build_array(line);
   end loop;
 
-  shipping := case when subtotal >= 5000 then 0 else 490 end;
+  shipping := case when subtotal >= settings.free_shipping_from_cents then 0 else settings.shipping_cents end;
   total := subtotal + shipping;
   new_number := 'CL-' || to_char(now() at time zone 'utc', 'YYMM') || '-' || lpad(nextval('public.order_number_seq')::text, 4, '0');
 
@@ -308,6 +353,13 @@ begin
 end;
 $$;
 
+-- Límite de intentos: tras 8 búsquedas fallidas en 10 minutos desde la misma IP,
+-- o 8 sobre el mismo número de pedido (sea cual sea la IP), responde con error.
+-- Solo cuentan las búsquedas fallidas: quien acierta no gasta intentos.
+-- La IP sale de la cabecera X-Forwarded-For que añade PostgREST; esa cabecera la puede
+-- falsear quien llama, así que el límite por número es el que de verdad frena la
+-- enumeración de correos. Para un límite global fiable, pon también un rate limit en
+-- el borde (Cloudflare) delante de la API de Supabase.
 create or replace function public.lookup_order(p_number text, p_email text)
 returns jsonb
 language plpgsql
@@ -316,13 +368,41 @@ set search_path = public
 as $$
 declare
   found_order public.orders%rowtype;
+  wanted_number text := upper(trim(coalesce(p_number, '')));
+  caller_ip text;
+  recent_by_ip integer;
+  recent_by_number integer;
 begin
+  begin
+    caller_ip := coalesce(
+      nullif(trim(split_part(coalesce(current_setting('request.headers', true)::json->>'x-forwarded-for', ''), ',', 1)), ''),
+      'desconocida'
+    );
+  exception when others then
+    caller_ip := 'desconocida';
+  end;
+
+  delete from public.lookup_attempts where attempted_at < now() - interval '1 hour';
+
+  select count(*) into recent_by_ip
+  from public.lookup_attempts
+  where ip = caller_ip and attempted_at > now() - interval '10 minutes';
+
+  select count(*) into recent_by_number
+  from public.lookup_attempts
+  where order_number = left(wanted_number, 40) and attempted_at > now() - interval '10 minutes';
+
+  if recent_by_ip >= 8 or recent_by_number >= 8 then
+    raise exception 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
+  end if;
+
   select * into found_order
   from public.orders
-  where upper(number) = upper(trim(coalesce(p_number, '')))
+  where upper(number) = wanted_number
     and customer_email = lower(trim(coalesce(p_email, '')));
 
   if not found then
+    insert into public.lookup_attempts (ip, order_number) values (caller_ip, left(wanted_number, 40));
     return null;
   end if;
 
@@ -342,19 +422,50 @@ begin
 end;
 $$;
 
+-- Convierte en admin al usuario que llama, pero solo mientras no exista ningún admin.
+-- Lo usa el asistente de /setup justo después de crear la cuenta. Una vez hay un
+-- admin, la función rechaza a cualquiera. Ejecuta el esquema e instala seguidos:
+-- mientras no haya admin, cualquier usuario registrado podría reclamarlo.
+create or replace function public.claim_first_admin()
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Inicia sesión antes de reclamar el administrador.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('casa_lote_claim_first_admin'));
+
+  if exists (select 1 from public.profiles where role = 'admin') then
+    raise exception 'Ya existe un administrador en este proyecto.';
+  end if;
+
+  insert into public.profiles (id, role) values (auth.uid(), 'admin')
+  on conflict (id) do update set role = 'admin';
+  return true;
+end;
+$$;
+
 revoke all on function public.is_admin() from public, anon, authenticated;
 revoke all on function public.casa_lote_handle_new_user() from public, anon, authenticated;
 revoke all on function public.place_order(jsonb) from public, anon, authenticated;
 revoke all on function public.lookup_order(text, text) from public, anon, authenticated;
+revoke all on function public.claim_first_admin() from public, anon, authenticated;
 grant execute on function public.is_admin() to anon, authenticated;
 grant execute on function public.place_order(jsonb) to anon, authenticated;
 grant execute on function public.lookup_order(text, text) to anon, authenticated;
+grant execute on function public.claim_first_admin() to authenticated;
 
 alter table public.suppliers enable row level security;
 alter table public.products enable row level security;
 alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 alter table public.profiles enable row level security;
+alter table public.shop_settings enable row level security;
+alter table public.lookup_attempts enable row level security;
 
 drop policy if exists "admin proveedores" on public.suppliers;
 create policy "admin proveedores" on public.suppliers
@@ -389,6 +500,17 @@ create policy "admin lineas" on public.order_items
   for select to authenticated
   using (public.is_admin());
 
+drop policy if exists "lectura publica de ajustes" on public.shop_settings;
+create policy "lectura publica de ajustes" on public.shop_settings
+  for select to anon, authenticated
+  using (true);
+
+drop policy if exists "admin escribe ajustes" on public.shop_settings;
+create policy "admin escribe ajustes" on public.shop_settings
+  for all to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
 drop policy if exists "leer el propio perfil" on public.profiles;
 create policy "leer el propio perfil" on public.profiles
   for select to authenticated
@@ -399,6 +521,8 @@ revoke all on public.suppliers from anon, authenticated;
 revoke all on public.orders from anon, authenticated;
 revoke all on public.order_items from anon, authenticated;
 revoke all on public.profiles from anon, authenticated;
+revoke all on public.shop_settings from anon, authenticated;
+revoke all on public.lookup_attempts from anon, authenticated;
 
 grant select on public.products to anon, authenticated;
 grant insert, update, delete on public.products to authenticated;
@@ -406,6 +530,8 @@ grant select, insert, update, delete on public.suppliers to authenticated;
 grant select, update on public.orders to authenticated;
 grant select on public.order_items to authenticated;
 grant select on public.profiles to authenticated;
+grant select on public.shop_settings to anon, authenticated;
+grant insert, update on public.shop_settings to authenticated;
 
 insert into public.profiles (id, role)
 select id, 'customer' from auth.users
@@ -431,7 +557,20 @@ insert into public.products (
   ('10000000-0000-4000-8000-000000000008', '22222222-2222-4222-8222-222222222222', 'Manta de lana', 'manta-de-lana', 'Cuadros suaves, tamaño butaca. Pesa, abriga y no parece de catálogo.', 'Textil', 'blanket', '#d9cfc4', 'OL-MANTA', 2900, 6800, 5, 'disponible', true, true)
 on conflict (id) do nothing;
 
--- Después de crear tu usuario en Authentication → Users, hazlo admin:
+-- Ajustes de la tienda (el asistente de /setup los escribe con la sesión del admin).
+-- Si creaste el administrador a mano, ejecútalo tú con tus valores:
+-- insert into public.shop_settings (id, currency, shipping_cents, free_shipping_from_cents, transfer_enabled, cod_enabled)
+-- values (true, 'EUR', 490, 5000, true, true)
+-- on conflict (id) do update set
+--   currency = excluded.currency,
+--   shipping_cents = excluded.shipping_cents,
+--   free_shipping_from_cents = excluded.free_shipping_from_cents,
+--   transfer_enabled = excluded.transfer_enabled,
+--   cod_enabled = excluded.cod_enabled,
+--   updated_at = now();
+
+-- Después de crear tu usuario en Authentication → Users, hazlo admin
+-- (o deja que el asistente de /setup lo haga con claim_first_admin):
 -- update public.profiles
 -- set role = 'admin'
 -- where id = (select id from auth.users where email = 'tu@correo.com');
