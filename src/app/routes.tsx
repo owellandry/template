@@ -1,0 +1,83 @@
+import { lazy, type ComponentType } from "react";
+import type { RouteObject } from "react-router-dom";
+import { AdminGuard } from "@/ui/guards/AdminGuard";
+import { StoreShell } from "@/ui/layouts/StoreShell";
+import { NotFoundPage } from "@/ui/pages/NotFoundPage";
+
+/**
+ * Chunk routes: cada página se carga con un import() dinámico, así que va en su
+ * propio chunk. El bundle inicial solo lleva el router y los shells; las rutas
+ * que el usuario no ha pedido (sobre todo el panel privado) no se descargan
+ * hasta que las visita.
+ */
+function chunk<K extends string, M extends Record<K, ComponentType>>(
+  load: () => Promise<M>,
+  name: K,
+) {
+  return lazy(async () => {
+    const module = await load();
+    return { default: module[name] };
+  });
+}
+
+// Tienda
+const HomePage = chunk(() => import("@/ui/pages/store/HomePage"), "HomePage");
+const CatalogPage = chunk(() => import("@/ui/pages/store/CatalogPage"), "CatalogPage");
+const ProductPage = chunk(() => import("@/ui/pages/store/ProductPage"), "ProductPage");
+const CartPage = chunk(() => import("@/ui/pages/store/CartPage"), "CartPage");
+const CheckoutPage = chunk(() => import("@/ui/pages/store/CheckoutPage"), "CheckoutPage");
+const ThanksPage = chunk(() => import("@/ui/pages/store/ThanksPage"), "ThanksPage");
+const TrackPage = chunk(() => import("@/ui/pages/store/TrackPage"), "TrackPage");
+
+// Panel
+const LoginPage = chunk(() => import("@/ui/pages/admin/LoginPage"), "LoginPage");
+const DashboardPage = chunk(() => import("@/ui/pages/admin/DashboardPage"), "DashboardPage");
+const OrdersPage = chunk(() => import("@/ui/pages/admin/OrdersPage"), "OrdersPage");
+const OrderPage = chunk(() => import("@/ui/pages/admin/OrderPage"), "OrderPage");
+const ProductsPage = chunk(() => import("@/ui/pages/admin/ProductsPage"), "ProductsPage");
+const ProductFormPage = chunk(() => import("@/ui/pages/admin/ProductFormPage"), "ProductFormPage");
+const SuppliersPage = chunk(() => import("@/ui/pages/admin/SuppliersPage"), "SuppliersPage");
+const SettingsPage = chunk(() => import("@/ui/pages/admin/SettingsPage"), "SettingsPage");
+
+/** Rutas públicas: la tienda, envuelta en su layout. */
+export const publicRoutes: RouteObject[] = [
+  {
+    element: <StoreShell />,
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: "catalogo", element: <CatalogPage /> },
+      { path: "producto/:slug", element: <ProductPage /> },
+      { path: "cesta", element: <CartPage /> },
+      { path: "pago", element: <CheckoutPage /> },
+      { path: "gracias/:number", element: <ThanksPage /> },
+      { path: "seguimiento", element: <TrackPage /> },
+    ],
+  },
+];
+
+/** Entrada al panel: pública, pero solo enseña el formulario de acceso. */
+export const authRoutes: RouteObject[] = [{ path: "admin/entrar", element: <LoginPage /> }];
+
+/** Rutas privadas: el guard exige sesión de admin antes de cargar el panel. */
+export const privateRoutes: RouteObject[] = [
+  {
+    path: "admin",
+    element: <AdminGuard />,
+    children: [
+      { index: true, element: <DashboardPage /> },
+      { path: "pedidos", element: <OrdersPage /> },
+      { path: "pedidos/:id", element: <OrderPage /> },
+      { path: "productos", element: <ProductsPage /> },
+      { path: "productos/:id", element: <ProductFormPage /> },
+      { path: "proveedores", element: <SuppliersPage /> },
+      { path: "ajustes", element: <SettingsPage /> },
+    ],
+  },
+];
+
+export const appRoutes: RouteObject[] = [
+  ...publicRoutes,
+  ...authRoutes,
+  ...privateRoutes,
+  { path: "*", element: <NotFoundPage /> },
+];

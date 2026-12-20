@@ -1,0 +1,67 @@
+import { DEMO_VERSION, freshDb, type DemoDb } from "./seed";
+import { DEMO_DB_KEY } from "@/infrastructure/storage-keys";
+
+export type DemoStore = {
+  read: () => DemoDb;
+  write: (next: DemoDb) => void;
+};
+
+function memoryStore(): DemoStore {
+  let db = freshDb();
+  return {
+    read: () => db,
+    write: (next: DemoDb) => {
+      db = next;
+    },
+  };
+}
+
+export function openStorage(): Storage | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    localStorage.setItem("__casa_lote", "1");
+    localStorage.removeItem("__casa_lote");
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function browserStore(): DemoStore | null {
+  const storage = openStorage();
+  if (!storage) return null;
+  return {
+    read(): DemoDb {
+      const raw = storage.getItem(DEMO_DB_KEY);
+      if (!raw) {
+        const fresh = freshDb();
+        storage.setItem(DEMO_DB_KEY, JSON.stringify(fresh));
+        return fresh;
+      }
+      try {
+        const parsed = JSON.parse(raw) as DemoDb;
+        if (
+          parsed.version !== DEMO_VERSION ||
+          !Array.isArray(parsed.products) ||
+          !Array.isArray(parsed.orders)
+        ) {
+          const fresh = freshDb();
+          storage.setItem(DEMO_DB_KEY, JSON.stringify(fresh));
+          return fresh;
+        }
+        return parsed;
+      } catch {
+        const fresh = freshDb();
+        storage.setItem(DEMO_DB_KEY, JSON.stringify(fresh));
+        return fresh;
+      }
+    },
+    write(next: DemoDb) {
+      storage.setItem(DEMO_DB_KEY, JSON.stringify(next));
+    },
+  };
+}
+
+export function createDemoStore(): DemoStore {
+  return browserStore() ?? memoryStore();
+}

@@ -1,0 +1,19 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router-dom";
+import { App } from "./App";
+import { ShopProvider } from "@/application/shop/ShopProvider";
+import "@/ui/styles/index.css";
+
+const root = document.getElementById("root");
+if (!root) throw new Error("No está el nodo root.");
+
+createRoot(root).render(
+  <StrictMode>
+    <BrowserRouter>
+      <ShopProvider>
+        <App />
+      </ShopProvider>
+    </BrowserRouter>
+  </StrictMode>,
+);

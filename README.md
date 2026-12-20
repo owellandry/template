@@ -4,6 +4,17 @@ Tienda pequeña y panel para vender sin almacén. El cliente paga en la web. Tú
 
 Hecha con React, TypeScript, Supabase y Cloudflare Workers.
 
+## Estructura
+
+Arquitectura hexagonal con módulos pequeños, divididos por concepto:
+
+- `src/domain/` — el núcleo: tipos y reglas puras (producto, proveedor, pedido, cesta, pago, precios). No importa React ni infraestructura.
+- `src/application/` — puertos (interfaces de repositorios y autenticación) y el estado de la tienda (`ShopProvider`).
+- `src/infrastructure/` — adaptadores de salida: demo en localStorage, Supabase y persistencia de la cesta.
+- `src/ui/` — adaptadores de entrada: páginas, layouts, componentes y estilos.
+- `src/app/` — arranque y rutas.
+- `tests/` — pruebas del dominio y de los datos de ejemplo.
+
 ## Probarla
 
 ```bash
@@ -51,6 +62,6 @@ El worker responde en `/api/health`. La tienda es la página estática y, al rec
 - Un texto por taller, listo para copiar, con la dirección del cliente y el SKU.
 - Proveedores. Si archivas uno, sus piezas se ocultan.
 
-El cobro es manual: transferencia o contra entrega. No hay pasarela de tarjeta. El IBAN se cambia en `src/lib/brand.ts`.
+El cobro es manual: transferencia o contra entrega. No hay pasarela de tarjeta. El IBAN se cambia en `src/domain/shared/brand.ts`.
 
-El envío son 4,90 €, y gratis desde 50 €. Esos números están en `src/lib/pricing.ts` y en `supabase/schema.sql`: si cambias uno, cambia el otro.
+El envío son 4,90 €, y gratis desde 50 €. Esos números están en `src/domain/pricing/pricing.ts` y en `supabase/schema.sql`: si cambias uno, cambia el otro.
