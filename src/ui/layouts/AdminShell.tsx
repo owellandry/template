@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { brand } from "@/domain/shared/brand";
 import { useShop } from "@/application/shop/shop-context";
@@ -6,14 +6,55 @@ import { useShop } from "@/application/shop/shop-context";
 const links = [
   ["/admin", "Resumen"],
   ["/admin/pedidos", "Pedidos"],
+  ["/admin/clientes", "Clientes"],
   ["/admin/productos", "Piezas"],
   ["/admin/proveedores", "Proveedores"],
   ["/admin/cupones", "Cupones"],
   ["/admin/ajustes", "Ajustes"],
 ];
 
+const SOUND_KEY = "casa-lote-order-sound";
+
+function beep() {
+  try {
+    const context = new AudioContext();
+    const oscillator = context.createOscillator();
+    oscillator.frequency.value = 880;
+    oscillator.connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.15);
+    oscillator.onended = () => void context.close();
+  } catch {
+    // Sin audio disponible: el aviso visual basta.
+  }
+}
+
 export function AdminShell() {
-  const { email, orders, signOut } = useShop();
+  const { email, orders, signOut, newOrders, clearNewOrders } = useShop();
+  const [sound, setSound] = useState(() => {
+    try {
+      return localStorage.getItem(SOUND_KEY) === "on";
+    } catch {
+      return false;
+    }
+  });
+  const heard = useRef(0);
+  useEffect(() => {
+    if (sound && newOrders.length > heard.current) beep();
+    heard.current = newOrders.length;
+  }, [newOrders.length, sound]);
+
+  function toggleSound() {
+    const next = !sound;
+    setSound(next);
+    try {
+      localStorage.setItem(SOUND_KEY, next ? "on" : "off");
+    } catch {
+      // Sin almacenamiento: dura lo que dure la pestaña.
+    }
+    if (next) beep();
+  }
+
   const pending = orders.filter((order) => order.status === "nuevo" || order.status === "pagado").length;
 
   return (
@@ -33,11 +74,18 @@ export function AdminShell() {
                   <span className="sr-only">{pending} pendientes</span>
                 </>
               ) : null}
+              {path === "/admin/pedidos" && newOrders.length > 0 ? (
+                <span className="sr-only">, {newOrders.length} nuevos sin ver</span>
+              ) : null}
             </NavLink>
           ))}
           <Link to="/">Ver la tienda</Link>
         </nav>
         <div className="rail-account">
+          <label className="check">
+            <input type="checkbox" checked={sound} onChange={toggleSound} />
+            Sonido con pedidos nuevos
+          </label>
           <p className="rail-email" title={email ?? undefined}>
             {email ?? "Sin sesión"}
           </p>
@@ -46,6 +94,21 @@ export function AdminShell() {
           </button>
         </div>
       </aside>
+      {newOrders.length > 0 ? (
+        <div className="order-toast no-print" role="status" aria-live="polite">
+          <strong>
+            {newOrders.length === 1
+              ? `Pedido nuevo: ${newOrders[0]?.number}`
+              : `${newOrders.length} pedidos nuevos`}
+          </strong>
+          <Link to={newOrders.length === 1 ? `/admin/pedidos/${newOrders[0]?.id}` : "/admin/pedidos"} onClick={clearNewOrders}>
+            Verlo
+          </Link>
+          <button className="btn tiny light" type="button" onClick={clearNewOrders}>
+            Descartar
+          </button>
+        </div>
+      ) : null}
       <main className="admin-main" id="contenido" tabIndex={-1}>
         <div className="admin-wrap">
           <Suspense fallback={<p className="boot" role="status">Abriendo…</p>}>
