@@ -6,6 +6,8 @@ import { useShop } from "@/application/shop/shop-context";
 import { LAST_ORDER_KEY } from "@/infrastructure/storage-keys";
 import { euros } from "@/domain/shared/money";
 import { useTitle } from "@/ui/hooks/use-title";
+import { enabledPaymentMethods } from "@/domain/checkout/payment-methods";
+import { payments } from "@/domain/shared/shop";
 import type { PaymentMethod } from "@/domain/checkout/checkout";
 
 export function CheckoutPage() {
@@ -14,7 +16,10 @@ export function CheckoutPage() {
   const { products, cart, placeOrder } = useShop();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("transferencia");
+  const methods = enabledPaymentMethods(payments);
+  const [chosen, setChosen] = useState<PaymentMethod | null>(null);
+  const paymentMethod: PaymentMethod | null =
+    chosen && methods.includes(chosen) ? chosen : (methods[0] ?? null);
   const [form, setForm] = useState({
     customerName: "",
     customerEmail: "",
@@ -54,6 +59,10 @@ export function CheckoutPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!paymentMethod) {
+      setError("La tienda no tiene ningún método de pago activo.");
+      return;
+    }
     setPending(true);
     setError("");
     try {
@@ -111,33 +120,37 @@ export function CheckoutPage() {
           </Field>
           <fieldset className="choices">
             <legend>Cómo pagas</legend>
-            <label className={paymentMethod === "transferencia" ? "on" : ""}>
-              <input
-                type="radio"
-                name="pago"
-                checked={paymentMethod === "transferencia"}
-                onChange={() => setPaymentMethod("transferencia")}
-              />
-              <span>
-                <strong>Transferencia</strong>
-                <small>Te dejamos el importe y el número de pedido. El taller no envía hasta que entra el pago.</small>
-              </span>
-            </label>
-            <label className={paymentMethod === "contra_entrega" ? "on" : ""}>
-              <input
-                type="radio"
-                name="pago"
-                checked={paymentMethod === "contra_entrega"}
-                onChange={() => setPaymentMethod("contra_entrega")}
-              />
-              <span>
-                <strong>Contra entrega</strong>
-                <small>Pagas al recibir. Confirma que el taller acepta este modo antes de usarlo de verdad.</small>
-              </span>
-            </label>
+            {methods.includes("transferencia") ? (
+              <label className={paymentMethod === "transferencia" ? "on" : ""}>
+                <input
+                  type="radio"
+                  name="pago"
+                  checked={paymentMethod === "transferencia"}
+                  onChange={() => setChosen("transferencia")}
+                />
+                <span>
+                  <strong>Transferencia</strong>
+                  <small>Te dejamos el importe y el número de pedido. El taller no envía hasta que entra el pago.</small>
+                </span>
+              </label>
+            ) : null}
+            {methods.includes("contra_entrega") ? (
+              <label className={paymentMethod === "contra_entrega" ? "on" : ""}>
+                <input
+                  type="radio"
+                  name="pago"
+                  checked={paymentMethod === "contra_entrega"}
+                  onChange={() => setChosen("contra_entrega")}
+                />
+                <span>
+                  <strong>Contra entrega</strong>
+                  <small>Pagas al recibir. Confirma que el taller acepta este modo antes de usarlo de verdad.</small>
+                </span>
+              </label>
+            ) : null}
           </fieldset>
           {error ? <p className="form-error">{error}</p> : null}
-          <button className="btn solid w-full" type="submit" disabled={pending}>
+          <button className="btn solid w-full" type="submit" disabled={pending || !paymentMethod}>
             {pending ? "Guardando…" : `Confirmar pedido · ${euros(priced.totalCents)}`}
           </button>
         </div>

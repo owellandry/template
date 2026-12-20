@@ -1,49 +1,67 @@
-import {
-  defaultSetupConfig,
-  isSetupComplete,
-  SETUP_VERSION,
-  type SetupConfig,
-} from "@/domain/setup/setup-config";
+import type { SetupRepository, SetupStatus } from "@/application/ports/setup-repository";
+import { isSetupComplete, type SetupConfig } from "@/domain/setup/setup-config";
+import { createLocalSetupRepository } from "./local-setup-repository";
+import { createRemoteSetupRepository, fetchRemoteStatus } from "./remote-setup-repository";
+import { clearDraft } from "./setup-draft";
 
-const SETUP_KEY = "casa-lote-setup";
+let repository: SetupRepository | null = null;
+let current: SetupStatus | null = null;
 
-function storage(): Storage | null {
-  try {
-    if (typeof localStorage === "undefined") return null;
-    return localStorage;
-  } catch {
-    return null;
+/**
+ * Elige dónde vive la instalación. El Worker manda: si responde `/api/setup`,
+ * la verdad está en el servidor. Si no hay Worker (o, en desarrollo, no tiene
+ * KV), se usa localStorage.
+ */
+async function resolveRepository(): Promise<SetupRepository> {
+  if (repository) return repository;
+  const remote = await fetchRemoteStatus();
+  if (remote && (remote.ready || !import.meta.env.DEV)) {
+    repository = createRemoteSetupRepository(remote);
+  } else if (remote) {
+    repository = createLocalSetupRepository("El Worker no tiene KV enlazado: la instalación se guarda en este navegador.");
+  } else {
+    repository = createLocalSetupRepository();
   }
+  return repository;
 }
 
+/** Carga el estado de la instalación. Hay que esperarlo antes de pintar la app. */
+export async function loadSetup(): Promise<SetupStatus> {
+  const repo = await resolveRepository();
+  try {
+    current = await repo.status();
+  } catch {
+    current = { source: repo.source, installed: false, ready: false, requiresToken: false, config: null };
+  }
+  return current;
+}
+
+export function setupStatus(): SetupStatus | null {
+  return current;
+}
+
+/** Configuración instalada (sin ella, la tienda no existe). Síncrona tras `loadSetup()`. */
 export function readSetup(): SetupConfig | null {
-  const bin = storage();
-  if (!bin) return null;
-  try {
-    const raw = bin.getItem(SETUP_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SetupConfig> | null;
-    if (!parsed || parsed.version !== SETUP_VERSION) return null;
-    const base = defaultSetupConfig();
-    return {
-      ...base,
-      ...parsed,
-      brand: { ...base.brand, ...parsed.brand },
-      data: { ...base.data, ...parsed.data },
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function writeSetup(config: SetupConfig): void {
-  storage()?.setItem(SETUP_KEY, JSON.stringify(config));
-}
-
-export function clearSetup(): void {
-  storage()?.removeItem(SETUP_KEY);
+  return current?.config ?? null;
 }
 
 export function isInstalled(): boolean {
   return isSetupComplete(readSetup());
+}
+
+export async function verifySetupToken(token: string): Promise<void> {
+  await (await resolveRepository()).verifyToken(token);
+}
+
+export async function installSetup(config: SetupConfig, token: string): Promise<SetupConfig> {
+  const saved = await (await resolveRepository()).install(config, token);
+  clearDraft();
+  current = { ...(current ?? { source: "local", ready: true, requiresToken: false }), installed: true, config: saved };
+  return saved;
+}
+
+export async function resetSetup(): Promise<void> {
+  await (await resolveRepository()).reset();
+  clearDraft();
+  current = current ? { ...current, installed: false, config: null } : null;
 }

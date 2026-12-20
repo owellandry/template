@@ -8,7 +8,7 @@
     "build": "tsc --noEmit -p tsconfig.app.json && vite build",
     "preview": "vite preview",
     "deploy": "bun run build && cf deploy --prebuilt",
-    "test": "tsx --tsconfig tsconfig.app.json --test tests/shop.test.ts",
+    "test": "tsx --tsconfig tsconfig.app.json --test tests/shop.test.ts tests/setup.test.ts tests/iban.test.ts tests/worker.test.ts tests/connection.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.app.json"
   },
   "dependencies": {
