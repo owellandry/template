@@ -5,7 +5,7 @@ import { healthEndpoint } from "./health";
 import { serveImage, uploadImage } from "./images-api";
 import { createGroupLimiters } from "./limits";
 import { createRateLimiter } from "./rate-limit";
-import { paymentsStatus, createCheckoutSession, stripeWebhook } from "./payments-api";
+import { paymentsConfig, createCheckoutSession, stripeWebhook } from "./payments-api";
 import { reporterFor } from "./reporter";
 import { createRouter, dispatch, type AppDeps, type Handler, type Route } from "./router";
 import { withApiSecurity } from "./security";
@@ -37,7 +37,7 @@ export const routes: Route[] = [
     { method, path: "/api/setup", handler: setupHandler, limit: "setup" as const },
     { method, path: "/api/setup/*", handler: setupHandler, limit: "setup" as const },
   ]),
-  { method: "GET", path: "/api/payments/status", handler: paymentsStatus },
+  { method: "GET", path: "/api/payments/config", handler: paymentsConfig },
   { method: "POST", path: "/api/payments/checkout-session", handler: createCheckoutSession, limit: "payments" },
   { method: "POST", path: "/api/payments/webhook", handler: stripeWebhook },
   { method: "POST", path: "/api/emails/order-event", handler: orderEventEndpoint, limit: "emails" },
