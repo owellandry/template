@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createLocalCartStorage } from "@/infrastructure/cart/local-cart-storage";
 import { createShopBackend } from "@/infrastructure/shop-backend";
+import type { ShopBackend } from "@/application/ports/shop-backend";
 import type { CartLine } from "@/domain/cart/cart";
 import type { Order } from "@/domain/order/order";
 import type { Product } from "@/domain/product/product";
@@ -8,8 +9,8 @@ import type { Supplier } from "@/domain/supplier/supplier";
 import { ShopContext, type ShopValue } from "./shop-context";
 
 export function ShopProvider({ children }: { children: ReactNode }) {
-  const backend = useMemo(() => createShopBackend(), []);
   const cartStorage = useMemo(() => createLocalCartStorage(), []);
+  const [backend, setBackend] = useState<ShopBackend | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
@@ -20,6 +21,23 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [email, setEmail] = useState<string | null>(null);
 
   useEffect(() => {
+    let live = true;
+    void createShopBackend()
+      .then((next) => {
+        if (live) setBackend(next);
+      })
+      .catch((caught: unknown) => {
+        if (!live) return;
+        setError(caught instanceof Error ? caught.message : "No pude iniciar la tienda.");
+        setReady(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!backend) return;
     let live = true;
     void (async () => {
       try {
@@ -58,6 +76,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   }
 
   async function reloadAdmin() {
+    if (!backend) return;
     const [nextProducts, nextSuppliers, nextOrders] = await Promise.all([
       backend.products.list(),
       backend.suppliers.list(),
@@ -67,6 +86,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     setSuppliers(nextSuppliers);
     setOrders(nextOrders);
   }
+
+  if (!backend) return <p className="boot">Cargando la tienda…</p>;
 
   const value: ShopValue = {
     ready,

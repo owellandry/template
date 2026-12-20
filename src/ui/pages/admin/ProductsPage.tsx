@@ -32,7 +32,7 @@ export function ProductsPage() {
               const supplier = suppliers.find((entry) => entry.id === product.supplierId);
               return (
                 <li key={product.id}>
-                  <Link to={`/admin/productos/${product.id}`} className="admin-card visual">
+                  <Link to={`/admin/productos/${product.id}`} className="admin-card with-visual">
                     <ProductVisual product={product} />
                     <div>
                       <h2>{product.name}</h2>

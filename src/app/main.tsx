@@ -2,8 +2,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
+import { applyBrand } from "@/domain/shared/brand";
+import { readSetup } from "@/infrastructure/setup/setup-store";
 import { ShopProvider } from "@/application/shop/ShopProvider";
 import "@/ui/styles/index.css";
+
+const setup = readSetup();
+if (setup) applyBrand(setup.brand);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("No está el nodo root.");

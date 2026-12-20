@@ -5,4 +5,8 @@ export const brand = {
   bankIban: "ES00 0000 0000 0000 0000 0000",
 };
 
+export function applyBrand(next: Partial<typeof brand>): void {
+  Object.assign(brand, next);
+}
+
 export const demoPassword = "lote";

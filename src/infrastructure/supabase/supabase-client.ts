@@ -1,18 +1,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { supabaseSettings } from "./supabase-config";
 
 let client: SupabaseClient | null = null;
 
-export function supabaseConfigured(): boolean {
-  const url = import.meta.env.VITE_SUPABASE_URL?.trim() ?? "";
-  const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() ?? "";
-  return Boolean(url && key && url.startsWith("https://") && !url.includes("TU_PROYECTO"));
-}
-
 export function supabase(): SupabaseClient {
   if (client) return client;
-  const url = import.meta.env.VITE_SUPABASE_URL?.trim() ?? "";
-  const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() ?? "";
-  client = createClient(url, key, {
+  const config = supabaseSettings();
+  if (!config) throw new Error("Supabase no está configurado. Completa la instalación en /setup.");
+  client = createClient(config.url, config.key, {
     auth: { persistSession: true, autoRefreshToken: true },
   });
   return client;

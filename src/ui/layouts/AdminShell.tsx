@@ -26,14 +26,19 @@ export function AdminShell() {
           {links.map(([path, label]) => (
             <NavLink key={path} to={path} end={path === "/admin"}>
               {label}
-              {path === "pedidos" && pending > 0 ? <em>{pending}</em> : null}
+              {path === "/admin/pedidos" && pending > 0 ? <em>{pending}</em> : null}
             </NavLink>
           ))}
           <Link to="/">Ver la tienda</Link>
         </nav>
-        <button className="btn tiny light" type="button" onClick={() => void signOut()}>
-          Salir{email ? ` · ${email}` : ""}
-        </button>
+        <div className="rail-account">
+          <p className="rail-email" title={email ?? undefined}>
+            {email ?? "Sin sesión"}
+          </p>
+          <button className="btn tiny light" type="button" onClick={() => void signOut()}>
+            Salir
+          </button>
+        </div>
       </aside>
       <div className="admin-main">
         <div className="admin-wrap">

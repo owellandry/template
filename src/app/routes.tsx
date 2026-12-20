@@ -21,6 +21,7 @@ function chunk<K extends string, M extends Record<K, ComponentType>>(
 }
 
 // Tienda
+const SetupPage = chunk(() => import("@/ui/pages/setup/SetupPage"), "SetupPage");
 const HomePage = chunk(() => import("@/ui/pages/store/HomePage"), "HomePage");
 const CatalogPage = chunk(() => import("@/ui/pages/store/CatalogPage"), "CatalogPage");
 const ProductPage = chunk(() => import("@/ui/pages/store/ProductPage"), "ProductPage");
@@ -76,6 +77,7 @@ export const privateRoutes: RouteObject[] = [
 ];
 
 export const appRoutes: RouteObject[] = [
+  { path: "setup", element: <SetupPage /> },
   ...publicRoutes,
   ...authRoutes,
   ...privateRoutes,
