@@ -133,7 +133,7 @@ El Worker organiza la API en módulos con un router pequeño (`worker/router.ts`
 |---|---|---|
 | `GET /api/health` | versión, entorno, comprobaciones de KV y Supabase (503 si algo configurado falla) | siempre |
 | `GET /sitemap.xml` | rutas estáticas y productos activos (clave anon) | siempre |
-| `GET /api/payments/status`, `POST /api/payments/checkout-session`, `POST /api/payments/webhook` | Stripe Checkout por REST, con firma HMAC y pedido leído de Supabase | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` |
+| `GET /api/payments/config`, `POST /api/payments/checkout-session`, `POST /api/payments/webhook` | Stripe Checkout por REST, firma HMAC, y RPC `mark_order_paid` / `release_unpaid_order` | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` |
 | `POST /api/emails/order-event` | emails de pedido (Resend o consola), con cola opcional | `EMAIL_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` (+ `RESEND_API_KEY`, `MAIL_FROM`) |
 | `POST /api/images`, `GET /images/*` | imágenes de producto en R2 (solo el admin sube) | binding `IMAGES` |
 
@@ -160,7 +160,7 @@ El Worker organiza la API en módulos con un router pequeño (`worker/router.ts`
 
 ### Pago con tarjeta (Stripe)
 
-Es opcional y viene apagado. Para encenderlo hacen falta tres cosas: ejecutar el `supabase/schema.sql` actualizado, que el Worker tenga las claves de Stripe y marcar «Ofrecer pago con tarjeta» en Ajustes. Sin las claves del Worker la opción no aparece en la tienda. La tienda crea el pedido y llama al Worker (`POST /api/payments/checkout-session`); el webhook de Stripe marca el pedido como pagado. El contrato exacto (petición, respuesta, eventos y cómo marcar el pedido) está en `docs/contracts/payments.md`. **El endpoint y el webhook del Worker todavía no están implementados.**
+Es opcional y viene apagado. Para encenderlo hacen falta tres cosas: ejecutar el `supabase/schema.sql` actualizado, que el Worker tenga las claves de Stripe y marcar «Ofrecer pago con tarjeta» en Ajustes. Sin las claves del Worker la opción no aparece en la tienda. La tienda crea el pedido y llama al Worker (`POST /api/payments/checkout-session`); el webhook de Stripe marca el pedido como pagado. El contrato exacto (petición, respuesta, eventos y cómo marcar el pedido) está en `docs/contracts/payments.md`.
 
 ### Cambios de esquema de la Fase 2
 

@@ -56,7 +56,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Stock real**: descontar al crear pedido con bloqueo de fila y devolver al cancelar · L · crítico · *sin reservas temporales: el stock se descuenta al crear el pedido*
 - [x] **Cupones y descuentos** · M · alto
 - [x] **Envío por zona** y opción de recogida · M · alto
-- [ ] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *parcial: puerto, adaptador del cliente y contrato listos (`docs/contracts/payments.md`); falta el endpoint y el webhook en el Worker*
+- [x] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *un solo contrato cliente/Worker (`docs/contracts/payments.md`), con tests de integración; sin probar contra Stripe real*
 - [x] **Emails transaccionales** (confirmación, enviado, entregado) con Resend o Cloudflare Email · L · alto — Resend por fetch y consola en dev; falta un botón de reenvío en el panel
 - [ ] **Cuenta de cliente**: registro, login e historial de pedidos · L · alto
 - [x] **Devoluciones y reembolsos** · M · medio · *el reembolso del dinero se hace fuera de la app; aquí se registra y se marca el pedido*
