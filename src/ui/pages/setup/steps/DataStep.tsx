@@ -81,7 +81,7 @@ export function DataStep({ value, onChange }: Props) {
             </div>
             {report ? (
               <>
-                <p className={report.ok ? "setup-note" : "form-error"}>{report.message}</p>
+                <p className={report.ok ? "setup-note" : "form-error"} role={report.ok ? "status" : "alert"}>{report.message}</p>
                 {report.checks.length > 0 ? (
                   <ul className="setup-checks">
                     {report.checks.map((check) => (

@@ -37,18 +37,19 @@ export function TrackPage() {
     <div className="wrap page narrow">
       <p className="eyebrow">Seguimiento</p>
       <h1>¿Dónde va tu pedido?</h1>
-      <form className="stack" onSubmit={(event) => void onSubmit(event)}>
+      <form className="stack" aria-busy={pending} onSubmit={(event) => void onSubmit(event)}>
         <Field label="Número de pedido">
           <input value={number} onChange={(event) => setNumber(event.target.value)} placeholder="CL-2612-1004" required />
         </Field>
         <Field label="Correo que pusiste al comprar">
           <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
         </Field>
-        {error ? <p className="form-error">{error}</p> : null}
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
         <button className="btn solid" type="submit" disabled={pending}>
           {pending ? "Buscando…" : "Buscar"}
         </button>
       </form>
+      <div aria-live="polite">
       {order ? (
         <article className="note-card">
           <div className="section-head">
@@ -79,6 +80,7 @@ export function TrackPage() {
           </ul>
         </article>
       ) : null}
+      </div>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { shop, type Currency } from "./shop";
 
-export function formatMoney(cents: number, currency: Currency): string {
-  return new Intl.NumberFormat("es-ES", {
+/** `locale` es la etiqueta BCP 47 (por defecto es-ES); la infraestructura de i18n la puede cambiar. */
+export function formatMoney(cents: number, currency: Currency, locale = "es-ES"): string {
+  return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
   }).format(cents / 100);

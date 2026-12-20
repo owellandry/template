@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /admin
+Disallow: /setup
+Disallow: /api/
+Allow: /
+
+# Cuando despliegues, sustituye por tu dominio (o sirve /sitemap.xml desde el Worker, ver docs/contracts/sitemap.md):
+# Sitemap: https://tu-dominio.com/sitemap.xml
