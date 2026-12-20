@@ -176,3 +176,23 @@ export function renderOrderEmail(event: OrderEmailEvent, order: OrderEmailData, 
 
   return { subject: `${copy.subject} · ${brand.name}`, html, text: textLines.join("\n") };
 }
+
+/** Email de doble opt-in de la newsletter: enlace para confirmar y enlace de baja. */
+export function renderNewsletterConfirmEmail(brand: EmailBrand, confirmUrl: string, unsubscribeUrl: string): RenderedEmail {
+  const confirm = safeUrl(confirmUrl);
+  const unsubscribe = safeUrl(unsubscribeUrl);
+  if (!confirm) throw new Error("URL de confirmación no válida");
+  const text = [
+    "Hola.",
+    "",
+    `Pediste recibir las novedades de ${brand.name}. Para confirmar tu correo, abre este enlace:`,
+    confirm,
+    "",
+    "Si no fuiste tú, ignora este mensaje: no te apuntaremos.",
+    ...(unsubscribe ? ["", `Si quieres darte de baja en cualquier momento: ${unsubscribe}`] : []),
+    "",
+    brand.name,
+  ].join("\n");
+  const html = `<!doctype html><html lang="es"><body style="margin:0;background:#faf7f2;font-family:Arial,Helvetica,sans-serif;color:#2b2623"><div style="max-width:560px;margin:0 auto;padding:24px"><h1 style="font-size:22px;margin:0 0 16px">Confirma tu correo</h1><p>Hola.</p><p>Pediste recibir las novedades de ${escapeHtml(brand.name)}. Pulsa el botón para confirmar tu correo.</p><p><a href="${escapeHtml(confirm)}" style="display:inline-block;background:#2b2623;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Confirmar mi correo</a></p><p style="color:#6b625b;font-size:13px">Si no fuiste tú, ignora este mensaje: no te apuntaremos.</p>${unsubscribe ? `<p style="color:#6b625b;font-size:13px"><a href="${escapeHtml(unsubscribe)}" style="color:#7a3b1d">Darme de baja</a></p>` : ""}<p style="color:#6b625b;font-size:13px">${escapeHtml(brand.name)}</p></div></body></html>`;
+  return { subject: `Confirma tu correo · ${brand.name}`, html, text };
+}

@@ -31,6 +31,7 @@ const ThanksPage = chunk(() => import("@/ui/pages/store/ThanksPage"), "ThanksPag
 const LegalPage = chunk(() => import("@/ui/pages/store/LegalPage"), "LegalPage");
 const TrackPage = chunk(() => import("@/ui/pages/store/TrackPage"), "TrackPage");
 const FavoritesPage = chunk(() => import("@/ui/pages/store/FavoritesPage"), "FavoritesPage");
+const NewsletterResultPage = chunk(() => import("@/ui/pages/store/NewsletterResultPage"), "NewsletterResultPage");
 
 // Panel
 const LoginPage = chunk(() => import("@/ui/pages/admin/LoginPage"), "LoginPage");
@@ -57,6 +58,7 @@ export const publicRoutes: RouteObject[] = [
       { path: "seguimiento", element: <TrackPage /> },
       { path: "legal/:slug", element: <LegalPage /> },
       { path: "favoritos", element: <FavoritesPage /> },
+      { path: "boletin/:estado", element: <NewsletterResultPage /> },
     ],
   },
 ];
