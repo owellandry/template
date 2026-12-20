@@ -61,12 +61,12 @@ export function OrdersPage() {
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Número</th>
-                  <th>Cliente</th>
-                  <th>Ciudad</th>
-                  <th>Estado</th>
-                  <th>Total</th>
-                  <th>Fecha</th>
+                  <th scope="col">Número</th>
+                  <th scope="col">Cliente</th>
+                  <th scope="col">Ciudad</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Total</th>
+                  <th scope="col">Fecha</th>
                 </tr>
               </thead>
               <tbody>

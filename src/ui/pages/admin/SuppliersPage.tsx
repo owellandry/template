@@ -126,7 +126,7 @@ export function SuppliersPage() {
             />
             Activo. Si lo quitas, sus piezas dejan de verse.
           </label>
-          {error ? <p className="form-error">{error}</p> : null}
+          {error ? <p className="form-error" role="alert">{error}</p> : null}
           <div className="hero-actions">
             <button className="btn solid" type="submit" disabled={pending}>
               {pending ? "Guardando…" : "Guardar"}

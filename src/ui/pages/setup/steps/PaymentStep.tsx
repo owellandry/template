@@ -113,7 +113,7 @@ export function PaymentStep({ value, onChange }: Props) {
             />
           </Field>
           {ibanIssue ? (
-            <p className="form-error">{ibanIssue}</p>
+            <p className="form-error" role="alert">{ibanIssue}</p>
           ) : (
             <p className="setup-note">
               Se comprueban los dígitos de control. Para probar, sirve el IBAN de ejemplo
