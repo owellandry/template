@@ -264,7 +264,7 @@ export function ProductFormPage() {
         <input type="checkbox" checked={draft.featured} onChange={(event) => patch({ featured: event.target.checked })} />
         Destacada en la portada
       </label>
-      {error ? <p className="form-error">{error}</p> : null}
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="hero-actions">
         <button className="btn solid" type="submit" disabled={pending}>
           {pending ? "Guardando…" : "Guardar"}
