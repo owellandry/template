@@ -39,8 +39,8 @@ export default defineConfig((ctx) => {
       entrypoint: "./worker/index.ts",
       assets: {
         notFoundHandling: "single-page-application",
-        // La API, las imágenes de R2 y el sitemap pasan por el Worker; el resto, estáticos.
-        runWorkerFirst: ["/api/*", "/images/*", "/sitemap.xml"],
+        // La API, las imágenes de R2, el sitemap y robots.txt pasan por el Worker; el resto, estáticos.
+        runWorkerFirst: ["/api/*", "/images/*", "/sitemap.xml", "/robots.txt"],
       },
       // Dominio propio: CASA_LOTE_DOMAIN=tienda.ejemplo.com (en staging, otro dominio).
       domains: domain ? [domain] : undefined,

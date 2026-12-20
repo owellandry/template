@@ -4,5 +4,5 @@ Disallow: /setup
 Disallow: /api/
 Allow: /
 
-# Cuando despliegues, sustituye por tu dominio (o sirve /sitemap.xml desde el Worker, ver docs/contracts/sitemap.md):
-# Sitemap: https://tu-dominio.com/sitemap.xml
+# Copia estática de reserva. En producción el Worker sirve /robots.txt con la línea
+# "Sitemap:" absoluta del dominio (ver docs/contracts/sitemap.md).
