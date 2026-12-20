@@ -88,6 +88,10 @@ describe("pedido al proveedor", () => {
       totalCents: 1,
       costCents: 1,
       supplierRef: "",
+      trackingNumber: "",
+      trackingUrl: "",
+      trackingCarrier: "",
+      supplierSentAt: null,
       createdAt: "2026-12-20T00:00:00.000Z",
       items: [
         {

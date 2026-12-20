@@ -3,12 +3,14 @@ import { assertBuyer } from "@/domain/checkout/checkout";
 import { enabledPaymentMethods } from "@/domain/checkout/payment-methods";
 import { normalizeCode } from "@/domain/coupon/coupon";
 import { payments, shop } from "@/domain/shared/shop";
-import type { Order, PublicOrder } from "@/domain/order/order";
+import { invoiceSeries, canInvoice, nextInvoiceNumber, type Invoice } from "@/domain/order/invoice";
+import type { NewOrderNotice, Order, OrderEvent, PublicOrder } from "@/domain/order/order";
 import { canRequestReturn, normalizeReturnRequest } from "@/domain/order/returns";
 import { quote } from "@/domain/pricing/pricing";
 import { adjustStock, variantLabel, type StockMove } from "@/domain/product/stock";
 import type { DemoDb } from "./seed";
-import type { DemoStore } from "./demo-store";
+import { openStorage, type DemoStore } from "./demo-store";
+import { ADMIN_SESSION_KEY, DEMO_DB_KEY } from "@/infrastructure/storage-keys";
 
 function toPublic(order: Order): PublicOrder {
   return {
@@ -57,6 +59,38 @@ function syncCancellation(db: DemoDb, order: Order, nextStatus: Order["status"])
   adjustStock(db.products, movesOf(order), cancelling ? 1 : -1);
   const coupon = order.couponCode ? db.coupons.find((entry) => entry.code === order.couponCode) : null;
   if (coupon) coupon.usedCount = Math.max(0, coupon.usedCount + (cancelling ? -1 : 1));
+}
+
+/** Quién hace el cambio: el admin con sesión en la demo, o el cliente. */
+function currentActor(fallback = "cliente"): string {
+  return openStorage()?.getItem(ADMIN_SESSION_KEY) || fallback;
+}
+
+function logEvent(
+  db: DemoDb,
+  orderId: string,
+  from: Order["status"] | null,
+  to: Order["status"],
+  actor: string,
+  note = "",
+): void {
+  const event: OrderEvent = {
+    id: crypto.randomUUID(),
+    orderId,
+    actor,
+    fromStatus: from,
+    toStatus: to,
+    note: note.trim().slice(0, 300),
+    createdAt: new Date().toISOString(),
+  };
+  db.orderEvents = [...(db.orderEvents ?? []), event];
+}
+
+/** Pedidos que no estaban en `known`: la base de las notificaciones entre pestañas. */
+export function newOrderNotices(known: ReadonlySet<string>, orders: Order[]): NewOrderNotice[] {
+  return orders
+    .filter((order) => !known.has(order.id))
+    .map((order) => ({ id: order.id, number: order.number, customerName: order.customerName, totalCents: order.totalCents }));
 }
 
 export function createDemoOrderRepository(store: DemoStore): OrderRepository {
@@ -117,6 +151,10 @@ export function createDemoOrderRepository(store: DemoStore): OrderRepository {
         supplierRef: "",
         createdAt: new Date().toISOString(),
         returnRequest: null,
+        trackingNumber: "",
+        trackingUrl: "",
+        trackingCarrier: "",
+        supplierSentAt: null,
         items: priced.lines.map((line) => ({
           id: crypto.randomUUID(),
           productId: line.product.id,
@@ -131,6 +169,7 @@ export function createDemoOrderRepository(store: DemoStore): OrderRepository {
         })),
       };
       db.orders.unshift(order);
+      logEvent(db, order.id, null, "nuevo", "cliente");
       store.write(db);
       return order;
     },
@@ -148,9 +187,15 @@ export function createDemoOrderRepository(store: DemoStore): OrderRepository {
       const db = store.read();
       const order = db.orders.find((entry) => entry.id === id);
       if (!order) throw new Error("Ese pedido ya no está.");
+      const changed = order.status !== patch.status;
+      const note = patch.note ?? "";
       syncCancellation(db, order, patch.status);
+      if (changed) logEvent(db, order.id, order.status, patch.status, currentActor("admin"), note);
       order.status = patch.status;
       order.supplierRef = patch.supplierRef.trim().slice(0, 80);
+      if (patch.trackingNumber !== undefined) order.trackingNumber = patch.trackingNumber.trim().slice(0, 60);
+      if (patch.trackingUrl !== undefined) order.trackingUrl = patch.trackingUrl.trim().slice(0, 300);
+      if (patch.trackingCarrier !== undefined) order.trackingCarrier = patch.trackingCarrier.trim().slice(0, 60);
       store.write(db);
     },
     async requestReturn(number, email, input) {
@@ -175,6 +220,7 @@ export function createDemoOrderRepository(store: DemoStore): OrderRepository {
         createdAt: new Date().toISOString(),
         resolvedAt: null,
       };
+      logEvent(db, order.id, order.status, "devolucion", order.customerEmail, request.comment);
       order.status = "devolucion";
       store.write(db);
     },
@@ -188,8 +234,64 @@ export function createDemoOrderRepository(store: DemoStore): OrderRepository {
       order.returnRequest.status = refund ? "reembolsada" : "rechazada";
       order.returnRequest.note = note.trim().slice(0, 300);
       order.returnRequest.resolvedAt = new Date().toISOString();
+      logEvent(db, order.id, order.status, refund ? "reembolsado" : "entregado", currentActor("admin"), order.returnRequest.note);
       order.status = refund ? "reembolsado" : "entregado";
       store.write(db);
+    },
+    async events(orderId) {
+      const all = store.read().orderEvents ?? [];
+      return all.filter((event) => !orderId || event.orderId === orderId);
+    },
+    async getInvoice(orderId) {
+      return (store.read().invoices ?? []).find((invoice) => invoice.orderId === orderId) ?? null;
+    },
+    async issueInvoice(orderId, vatBp) {
+      const db = store.read();
+      const order = db.orders.find((entry) => entry.id === orderId);
+      if (!order) throw new Error("Ese pedido ya no está.");
+      const invoices = db.invoices ?? [];
+      const existing = invoices.find((invoice) => invoice.orderId === orderId);
+      if (existing) return existing;
+      if (!canInvoice(order.status)) throw new Error("Un pedido cancelado o reembolsado no se factura.");
+      if (!Number.isInteger(vatBp) || vatBp < 0 || vatBp > 5000) throw new Error("El IVA no es válido.");
+      const series = invoiceSeries(new Date());
+      const invoice: Invoice = {
+        id: crypto.randomUUID(),
+        orderId,
+        series,
+        number: nextInvoiceNumber(invoices, series),
+        vatBp,
+        issuedAt: new Date().toISOString(),
+      };
+      db.invoices = [...invoices, invoice];
+      store.write(db);
+      return invoice;
+    },
+    async sendToSupplier(orderId, supplierId) {
+      const db = store.read();
+      const order = db.orders.find((entry) => entry.id === orderId);
+      if (!order) throw new Error("Ese pedido ya no está.");
+      if (!order.items.some((item) => item.supplierId === supplierId)) throw new Error("Ese taller no tiene piezas en el pedido.");
+      order.supplierSentAt = new Date().toISOString();
+      store.write(db);
+      return { sentAt: order.supplierSentAt, simulated: true };
+    },
+    async resendCustomerEmail() {
+      return { simulated: true };
+    },
+    subscribeNew(onNew) {
+      if (typeof window === "undefined") return () => undefined;
+      const known = new Set(store.read().orders.map((order) => order.id));
+      const handler = (event: StorageEvent) => {
+        if (event.key !== DEMO_DB_KEY) return;
+        const orders = store.read().orders;
+        for (const notice of newOrderNotices(known, orders)) {
+          known.add(notice.id);
+          onNew(notice);
+        }
+      };
+      window.addEventListener("storage", handler);
+      return () => window.removeEventListener("storage", handler);
     },
   };
 }

@@ -1,3 +1,4 @@
+import { resendCustomerEmailEndpoint, supplierOrderEndpoint } from "./admin-emails-api";
 import { handleEmailQueue, orderEventEndpoint, type QueueBatchLike } from "./emails-api";
 import { handleScheduled } from "./cron";
 import type { Env } from "./env";
@@ -41,6 +42,8 @@ export const routes: Route[] = [
   { method: "POST", path: "/api/payments/checkout-session", handler: createCheckoutSession, limit: "payments" },
   { method: "POST", path: "/api/payments/webhook", handler: stripeWebhook },
   { method: "POST", path: "/api/emails/order-event", handler: orderEventEndpoint, limit: "emails" },
+  { method: "POST", path: "/api/emails/supplier-order", handler: supplierOrderEndpoint, limit: "emails" },
+  { method: "POST", path: "/api/admin/emails/order-event", handler: resendCustomerEmailEndpoint, limit: "emails" },
   { method: "POST", path: "/api/images", handler: uploadImage, limit: "images" },
   { method: "GET", path: "/images/*", handler: serveImage },
   { method: "GET", path: "/sitemap.xml", handler: sitemapEndpoint },
