@@ -30,6 +30,21 @@ export function BrandStep({ value, onChange }: Props) {
           />
         </Field>
       </div>
+      <div>
+        <h2>Datos fiscales (opcional)</h2>
+        <p className="muted">Se usan en las páginas legales: aviso legal, privacidad y términos. Puedes dejarlos en blanco y rellenarlos más tarde.</p>
+      </div>
+      <div className="setup-grid">
+        <Field label="Razón social o nombre completo">
+          <input value={value.legalName} onChange={(event) => set("legalName", event.target.value)} />
+        </Field>
+        <Field label="NIF / CIF">
+          <input value={value.taxId} onChange={(event) => set("taxId", event.target.value)} />
+        </Field>
+        <Field label="Dirección postal">
+          <input value={value.address} onChange={(event) => set("address", event.target.value)} />
+        </Field>
+      </div>
     </>
   );
 }
