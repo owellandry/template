@@ -13,9 +13,9 @@ const xml = buildSitemap("https://mitienda.com", [{ slug: "taza-verde", updatedA
 
 - `origin`: origen público, por ejemplo `new URL(request.url).origin`.
 - `products`: solo los productos activos (`{ slug, updatedAt? }`). `updatedAt` es opcional (ISO 8601).
-- Devuelve el XML con las rutas públicas fijas (`/`, `/catalogo`, `/seguimiento`, `/legal/*`) y `/producto/:slug`. Nunca incluye `/admin` ni `/setup`.
+- Devuelve el XML con las rutas públicas fijas (`/`, `/catalogo`, `/seguimiento`, `/legal/terminos`, `/legal/privacidad`, `/legal/cookies`, `/legal/aviso-legal`, `/legal/devoluciones`) y `/producto/:slug`. Nunca incluye `/admin` ni `/setup`.
 
-## Endpoint a cablear en el Worker
+## Endpoint (ya cableado en el Worker)
 
 | | |
 |---|---|
@@ -25,4 +25,8 @@ const xml = buildSitemap("https://mitienda.com", [{ slug: "taza-verde", updatedA
 | Datos | Productos activos de Supabase con la clave anon: `GET {SUPABASE_URL}/rest/v1/products?select=slug,created_at&active=eq.true` (la RLS ya permite leer las activas). En modo demo (sin Supabase) devolver solo las rutas fijas: `buildSitemap(origin, [])`. |
 | Errores | Si falla Supabase, responder con `buildSitemap(origin, [])` (no un 5xx: es mejor un sitemap parcial). |
 
-`robots.txt` no declara `Sitemap:` porque el dominio no se conoce en build. Si el Worker lo prefiere, puede servir `/robots.txt` dinámico añadiendo `Sitemap: ${origin}/sitemap.xml`.
+Implementación: `worker/sitemap-api.ts` (`sitemapEndpoint`) importa `buildSitemap` de `src/domain/seo/sitemap.ts`; ya no hay un segundo generador en el Worker.
+
+## `GET /robots.txt`
+
+El protocolo exige que `Sitemap:` sea una URL absoluta, así que el Worker sirve `/robots.txt` dinámico con `buildRobots(origin)` (mismas reglas que `public/robots.txt`, más `Sitemap: <PUBLIC_URL o origen>/sitemap.xml`). `public/robots.txt` queda como copia estática de reserva (por ejemplo con `vite preview`, sin Worker).
