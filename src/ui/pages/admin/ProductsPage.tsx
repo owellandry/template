@@ -38,6 +38,11 @@ export function ProductsPage() {
                       <h2>{product.name}</h2>
                       <p className="muted">
                         {supplier?.name ?? "Sin proveedor"} · {product.supplierSku} · {stockLabel[product.supplierStock]}
+                        {product.variants.length > 0
+                          ? ` · ${product.variants.length} variantes`
+                          : product.stock !== null
+                            ? ` · ${product.stock} en stock`
+                            : ""}
                         {product.active ? "" : " · oculta"}
                       </p>
                       <p>

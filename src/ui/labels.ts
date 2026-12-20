@@ -12,6 +12,8 @@ export const statusMeta: Record<
   en_transito: { label: "En tránsito", hint: "Ya va de camino" },
   entregado: { label: "Entregado", hint: "Cerrado" },
   cancelado: { label: "Cancelado", hint: "No se cumple" },
+  devolucion: { label: "Devolución", hint: "El cliente ha pedido devolverlo" },
+  reembolsado: { label: "Reembolsado", hint: "Devuelto y reembolsado" },
 };
 
 export const statusOrder: OrderStatus[] = [
@@ -31,6 +33,7 @@ export const stockLabel: Record<SupplierStock, string> = {
 export const paymentLabel: Record<PaymentMethod, string> = {
   transferencia: "Transferencia",
   contra_entrega: "Contra entrega",
+  tarjeta: "Tarjeta",
 };
 
 export const motifLabel: Record<string, string> = {
@@ -51,4 +54,6 @@ export const nextStatusLabel: Record<OrderStatus, string> = {
   en_transito: "Marcar entregado",
   entregado: "",
   cancelado: "",
+  devolucion: "",
+  reembolsado: "",
 };
