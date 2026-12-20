@@ -8,10 +8,10 @@ import {
 } from "../src/domain/setup/setup-config";
 import { timingSafeEqual } from "./crypto";
 import type { Env, KvStore } from "./env";
+import { clientKey, fail, json, readJsonBody, sameOrigin, tooMany } from "./http";
 import type { RateLimiter } from "./rate-limit";
 
 export const SETUP_KEY = "casa-lote:setup";
-const MAX_BODY_BYTES = 16 * 1024;
 
 export type SetupDeps = {
   now: () => Date;
@@ -21,28 +21,9 @@ export type SetupDeps = {
   failures: RateLimiter;
 };
 
-export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
-  });
-}
+export { clientKey, json };
 
-function fail(status: number, error: string, headers: Record<string, string> = {}): Response {
-  return json({ error }, status, headers);
-}
-
-function tooMany(retryAfterSeconds: number): Response {
-  return fail(429, "Demasiados intentos. Espera un momento y vuelve a probar.", {
-    "retry-after": String(retryAfterSeconds),
-  });
-}
-
-export function clientKey(request: Request): string {
-  return request.headers.get("cf-connecting-ip")?.trim() || "desconocida";
-}
-
-async function loadInstalled(kv: KvStore): Promise<SetupConfig | null> {
+export async function loadInstalled(kv: KvStore): Promise<SetupConfig | null> {
   const raw = await kv.get(SETUP_KEY);
   if (!raw) return null;
   try {
@@ -72,31 +53,6 @@ function readiness(env: Env): { ready: boolean; requiresToken: boolean; message?
     };
   }
   return { ready: true, requiresToken: hasToken };
-}
-
-async function readJson(request: Request): Promise<{ ok: true; body: unknown } | { ok: false; response: Response }> {
-  if (!(request.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) {
-    return { ok: false, response: fail(415, "La petición tiene que ser JSON.") };
-  }
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_BODY_BYTES) return { ok: false, response: fail(413, "La petición es demasiado grande.") };
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) return { ok: false, response: fail(413, "La petición es demasiado grande.") };
-  try {
-    return { ok: true, body: JSON.parse(text) as unknown };
-  } catch {
-    return { ok: false, response: fail(400, "El cuerpo no es JSON válido.") };
-  }
-}
-
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-  try {
-    return new URL(origin).host === new URL(request.url).host;
-  } catch {
-    return false;
-  }
 }
 
 async function checkToken(
@@ -170,9 +126,9 @@ export async function handleSetup(request: Request, env: Env, deps: SetupDeps): 
   if (!state.ready || !kv) return fail(503, state.message ?? "El servidor no está listo para instalar.");
   if (await loadInstalled(kv)) return fail(409, "La tienda ya está instalada.");
 
-  const parsed = await readJson(request);
+  const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
-  const body = typeof parsed.body === "object" && parsed.body !== null ? (parsed.body as Record<string, unknown>) : {};
+  const body = parsed.body;
 
   const denied = await checkToken(request, env, body.token, deps);
   if (denied) return denied;
