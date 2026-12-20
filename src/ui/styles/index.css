@@ -457,6 +457,8 @@ textarea { min-height: 110px; resize: vertical; }
 .pill.en_transito { background: var(--tint-transito); }
 .pill.entregado { background: var(--tint-entregado); }
 .pill.cancelado { background: var(--tint-cancelado); }
+.pill.devolucion { background: var(--tint-proveedor); }
+.pill.reembolsado { background: var(--tint-cancelado); }
 
 /* ============================================================
    Panel
@@ -854,3 +856,43 @@ textarea { min-height: 110px; resize: vertical; }
   font-size: 0.8rem;
   white-space: pre-wrap;
 }
+
+/* Fase 2: galería, favoritos, variantes, paginación */
+.gallery { display: grid; gap: 10px; align-content: start; }
+.gallery-thumbs { list-style: none; display: flex; gap: 8px; padding: 0; margin: 0; flex-wrap: wrap; }
+.gallery-thumbs button {
+  width: 64px; height: 64px; padding: 0; overflow: hidden; cursor: pointer; background: none;
+  border: 1px solid var(--line); border-radius: var(--radius-sm, 8px);
+}
+.gallery-thumbs button.on { border-color: var(--ink); outline: 2px solid var(--ink); outline-offset: 1px; }
+.gallery-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.product-card { position: relative; }
+.card-fav { position: absolute; top: 8px; right: 8px; z-index: 1; }
+.fav {
+  display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; cursor: pointer;
+  background: var(--paper, #fff); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-pill);
+}
+.fav:hover { border-color: var(--ink); }
+.fav.on { color: var(--danger); border-color: var(--danger); }
+.options { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; padding: 0; border: 0; }
+.options legend { font-size: 0.85rem; color: var(--soft); font-weight: 500; margin-bottom: 6px; }
+.options button {
+  padding: 8px 14px; cursor: pointer; background: none; color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--radius-pill);
+}
+.options button:hover:not(:disabled) { border-color: var(--ink); }
+.options button.on { background: var(--ink); color: var(--paper, #fff); border-color: var(--ink); }
+.options button:disabled { opacity: 0.45; text-decoration: line-through; cursor: not-allowed; }
+.pager { display: flex; gap: 12px; align-items: center; justify-content: center; margin: 28px 0 8px; flex-wrap: wrap; }
+.line-problem { color: var(--danger); font-size: 0.86rem; font-weight: 600; margin: 4px 0 0; }
+.coupon-box { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+.coupon-box input { flex: 1; min-width: 140px; }
+.coupon-ok { color: var(--success); font-weight: 600; }
+.mini-row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 6px; }
+.mini-row .product-card { min-width: 190px; max-width: 220px; flex: 0 0 auto; }
+.image-editor { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.image-editor li { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
+.image-editor img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }
+.image-editor .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
+.variant-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+@media (max-width: 760px) { .variant-row { grid-template-columns: 1fr 1fr; } }

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Field } from "@/ui/components/Field";
 import { quote } from "@/domain/pricing/pricing";
@@ -9,14 +9,33 @@ import { useTitle } from "@/ui/hooks/use-title";
 import { enabledPaymentMethods } from "@/domain/checkout/payment-methods";
 import { payments } from "@/domain/shared/shop";
 import type { PaymentMethod } from "@/domain/checkout/checkout";
+import { couponSummary } from "@/domain/coupon/coupon";
+import { variantLabel } from "@/domain/product/stock";
 
 export function CheckoutPage() {
   useTitle("Pago");
   const navigate = useNavigate();
-  const { products, cart, placeOrder } = useShop();
+  const { products, cart, placeOrder, settings, coupon, payment } = useShop();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const methods = enabledPaymentMethods(payments);
+  const [cardReady, setCardReady] = useState(false);
+  const [pickup, setPickup] = useState(false);
+  const cardWanted = settings.cardEnabled;
+  useEffect(() => {
+    let live = true;
+    if (!cardWanted) {
+      setCardReady(false);
+      return;
+    }
+    void payment.isAvailable().then((ok) => {
+      if (live) setCardReady(ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, [cardWanted, payment]);
+  const methods = enabledPaymentMethods(payments, { cardEnabled: cardWanted && cardReady });
+  const canPickup = settings.shipping.pickupEnabled;
   const [chosen, setChosen] = useState<PaymentMethod | null>(null);
   const paymentMethod: PaymentMethod | null =
     chosen && methods.includes(chosen) ? chosen : (methods[0] ?? null);
@@ -40,9 +59,11 @@ export function CheckoutPage() {
     );
   }
 
-  let priced: ReturnType<typeof quote> | null = null;
+  let priced: ReturnType<typeof quote>;
+  let shippingError = "";
   try {
-    priced = quote(products, cart);
+    // Primero la cesta sola, para saber si hay algo que revisar (stock, cupón...).
+    priced = quote(products, cart, undefined, { shipping: settings.shipping, coupon });
   } catch (caught) {
     return (
       <div className="wrap page narrow">
@@ -52,6 +73,17 @@ export function CheckoutPage() {
       </div>
     );
   }
+  try {
+    priced = quote(products, cart, undefined, {
+      shipping: settings.shipping,
+      coupon,
+      pickup: pickup && canPickup,
+      destination: { country: form.country, postalCode: form.postalCode },
+    });
+  } catch (caught) {
+    shippingError = caught instanceof Error ? caught.message : "No puedo calcular el envío.";
+  }
+  const collecting = pickup && canPickup;
 
   function update(key: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -66,8 +98,26 @@ export function CheckoutPage() {
     setPending(true);
     setError("");
     try {
-      const order = await placeOrder({ ...form, paymentMethod });
+      const order = await placeOrder({ ...form, paymentMethod, pickup: collecting });
       sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order));
+      if (paymentMethod === "tarjeta") {
+        const base = `${window.location.origin}/gracias/${order.number}`;
+        try {
+          const session = await payment.createCheckoutSession({
+            orderNumber: order.number,
+            email: order.customerEmail,
+            successUrl: `${base}?pago=ok`,
+            cancelUrl: `${base}?pago=cancelado`,
+          });
+          window.location.assign(session.url);
+          return;
+        } catch (caught) {
+          // El pedido ya existe: se va a la página del pedido, donde se puede reintentar el pago.
+          const message = caught instanceof Error ? caught.message : "No pude abrir el pago con tarjeta.";
+          navigate(`/gracias/${order.number}`, { state: { order, paymentError: message } });
+          return;
+        }
+      }
       navigate(`/gracias/${order.number}`, { state: { order } });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "No pude guardar el pedido.");
@@ -85,6 +135,25 @@ export function CheckoutPage() {
       </div>
       <form className="checkout-grid" onSubmit={(event) => void onSubmit(event)}>
         <div className="stack">
+          {canPickup ? (
+            <fieldset className="choices">
+              <legend>Cómo lo recibes</legend>
+              <label className={!collecting ? "on" : ""}>
+                <input type="radio" name="entrega" checked={!collecting} onChange={() => setPickup(false)} />
+                <span>
+                  <strong>Envío a casa</strong>
+                  <small>Según tu código postal y tu país.</small>
+                </span>
+              </label>
+              <label className={collecting ? "on" : ""}>
+                <input type="radio" name="entrega" checked={collecting} onChange={() => setPickup(true)} />
+                <span>
+                  <strong>{settings.shipping.pickupLabel}</strong>
+                  <small>Sin gastos de envío. Te avisamos cuando esté listo.</small>
+                </span>
+              </label>
+            </fieldset>
+          ) : null}
           <Field label="Nombre de quien recibe">
             <input value={form.customerName} onChange={(event) => update("customerName", event.target.value)} required />
           </Field>
@@ -102,14 +171,14 @@ export function CheckoutPage() {
             </Field>
           </div>
           <Field label="Dirección">
-            <input value={form.addressLine} onChange={(event) => update("addressLine", event.target.value)} required />
+            <input value={form.addressLine} onChange={(event) => update("addressLine", event.target.value)} required={!collecting} />
           </Field>
           <div className="two">
             <Field label="Código postal">
-              <input value={form.postalCode} onChange={(event) => update("postalCode", event.target.value)} required />
+              <input value={form.postalCode} onChange={(event) => update("postalCode", event.target.value)} required={!collecting} />
             </Field>
             <Field label="Ciudad">
-              <input value={form.city} onChange={(event) => update("city", event.target.value)} required />
+              <input value={form.city} onChange={(event) => update("city", event.target.value)} required={!collecting} />
             </Field>
           </div>
           <Field label="País">
@@ -148,24 +217,58 @@ export function CheckoutPage() {
                 </span>
               </label>
             ) : null}
+            {methods.includes("tarjeta") ? (
+              <label className={paymentMethod === "tarjeta" ? "on" : ""}>
+                <input
+                  type="radio"
+                  name="pago"
+                  checked={paymentMethod === "tarjeta"}
+                  onChange={() => setChosen("tarjeta")}
+                />
+                <span>
+                  <strong>Tarjeta</strong>
+                  <small>Pagas ahora en la página segura de Stripe. Nosotros no vemos los datos de la tarjeta.</small>
+                </span>
+              </label>
+            ) : null}
           </fieldset>
+          {shippingError ? (
+            <p className="form-error" role="alert">
+              {shippingError}
+            </p>
+          ) : null}
           {error ? <p className="form-error">{error}</p> : null}
-          <button className="btn solid w-full" type="submit" disabled={pending || !paymentMethod}>
-            {pending ? "Guardando…" : `Confirmar pedido · ${euros(priced.totalCents)}`}
+          <button className="btn solid w-full" type="submit" disabled={pending || !paymentMethod || !!shippingError}>
+            {pending
+              ? "Guardando…"
+              : paymentMethod === "tarjeta"
+                ? `Pagar con tarjeta · ${euros(priced.totalCents)}`
+                : `Confirmar pedido · ${euros(priced.totalCents)}`}
           </button>
         </div>
         <aside className="summary">
           <h2>Resumen</h2>
           <ul>
             {priced.lines.map((line) => (
-              <li key={line.product.id}>
-                <span>{line.product.name} × {line.qty}</span>
+              <li key={`${line.product.id}:${line.variant?.id ?? ""}`}>
+                <span>
+                  {line.product.name}
+                  {line.variant ? ` (${variantLabel(line.variant)})` : ""} × {line.qty}
+                </span>
                 <span>{euros(line.lineTotalCents)}</span>
               </li>
             ))}
           </ul>
+          {priced.discountCents > 0 && priced.coupon ? (
+            <p>
+              <span>
+                Cupón {priced.coupon.code} ({couponSummary(priced.coupon)})
+              </span>
+              <span>−{euros(priced.discountCents)}</span>
+            </p>
+          ) : null}
           <p>
-            <span>Envío</span>
+            <span>Envío · {priced.shippingLabel}</span>
             <span>{priced.shippingCents === 0 ? "Gratis" : euros(priced.shippingCents)}</span>
           </p>
           <p className="total">
