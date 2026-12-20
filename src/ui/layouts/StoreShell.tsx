@@ -9,6 +9,7 @@ import { LanguageSelector } from "@/ui/components/LanguageSelector";
 import { NewsletterForm } from "@/ui/components/NewsletterForm";
 import { t } from "@/ui/i18n/i18n";
 import { useJsonLd } from "@/ui/seo/use-seo";
+import { startAnalytics } from "@/infrastructure/analytics/cloudflare-analytics";
 
 export function StoreShell() {
   const { cart, mode, error } = useShop();
@@ -23,6 +24,9 @@ export function StoreShell() {
       window.location.origin,
     ),
   );
+
+  // Cloudflare Web Analytics: solo con consentimiento, y se quita si se revoca.
+  useEffect(() => startAnalytics(), []);
 
   useEffect(() => {
     setOpen(false);

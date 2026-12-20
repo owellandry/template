@@ -140,7 +140,7 @@ El Worker organiza la API en módulos con un router pequeño (`worker/router.ts`
 - Cron diario: limpieza (`cleanup_expired()`) y recordatorio de pago (`docs/contracts/cron.md`).
 - **Database Webhook de Supabase** para los emails: en Database → Webhooks, tabla `orders`, eventos Insert y Update, `POST https://TU-DOMINIO/api/emails/order-event` con la cabecera `Authorization: Bearer <EMAIL_WEBHOOK_SECRET>`. Pasos completos en `docs/contracts/emails.md`.
 - Rate limit: bindings de Cloudflare (`RL_*`) con caída al limitador en memoria.
-- Analítica (Cloudflare Web Analytics, solo con consentimiento) y Sentry: `CF_ANALYTICS_TOKEN` y `SENTRY_DSN`. La CSP ya permite Stripe y la analítica.
+- Analítica (Cloudflare Web Analytics, solo con consentimiento) y Sentry: `CF_ANALYTICS_TOKEN` y `SENTRY_DSN`. El token lo publica `GET /api/public-config` y la tienda carga el script solo con consentimiento (`startAnalytics`). La CSP ya permite Stripe y la analítica.
 - La service role y el resto de secretos viven solo en el Worker: `bunx cf workers secrets update NOMBRE`. En local, `.dev.vars` (mira `.dev.vars.example`).
 - Entornos, dominio, previews, el workflow manual de despliegue y R2 frente a Supabase Storage: `docs/deploy.md`. Copias de seguridad y restauración: `docs/backups.md` y `scripts/backup.sh`. Contratos: `docs/contracts/`.
 - `public/_headers` se regenera desde `worker/security.ts` con `node --import tsx scripts/sync-headers.mjs`.
