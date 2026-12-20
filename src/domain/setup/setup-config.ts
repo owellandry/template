@@ -115,6 +115,9 @@ export function migrateSetup(input: unknown): SetupConfig | null {
       supportEmail: text(brand.supportEmail, base.brand.supportEmail),
       bankHolder: text(brand.bankHolder, base.brand.bankHolder),
       bankIban: text(brand.bankIban, base.brand.bankIban),
+      legalName: text(brand.legalName, base.brand.legalName),
+      taxId: text(brand.taxId, base.brand.taxId),
+      address: text(brand.address, base.brand.address),
     },
     shop: {
       currency: isCurrency(shop.currency) ? shop.currency : base.shop.currency,
@@ -146,6 +149,11 @@ export function brandProblem(value: BrandSettings): string | null {
   if (value.name.trim().length > 60) return "El nombre de la tienda es demasiado largo.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.supportEmail.trim())) {
     return "El correo de soporte no es válido.";
+  }
+  if (value.legalName.length > 120) return "La razón social es demasiado larga.";
+  if (value.address.length > 200) return "La dirección es demasiado larga.";
+  if (value.taxId.trim() && !/^[A-Za-z0-9][A-Za-z0-9 .-]{4,19}$/.test(value.taxId.trim())) {
+    return "El NIF/CIF no es válido.";
   }
   return null;
 }
@@ -233,6 +241,9 @@ export function normalizeSetup(config: SetupConfig): SetupConfig {
       supportEmail: config.brand.supportEmail.trim(),
       bankHolder: config.brand.bankHolder.trim(),
       bankIban: config.brand.bankIban.trim(),
+      legalName: config.brand.legalName.trim(),
+      taxId: config.brand.taxId.trim(),
+      address: config.brand.address.trim(),
     },
     data: {
       ...config.data,

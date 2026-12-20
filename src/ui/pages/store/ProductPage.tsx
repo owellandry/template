@@ -4,7 +4,7 @@ import { ProductVisual } from "@/ui/components/visuals";
 import { useShop } from "@/application/shop/shop-context";
 import { euros } from "@/domain/shared/money";
 import { leadText } from "@/domain/shared/text";
-import { useTitle } from "@/ui/hooks/use-title";
+import { useProductSeo } from "@/ui/seo/use-product-seo";
 
 const stockConfig: Record<string, { label: string; color: string }> = {
   disponible: { label: "En el taller", color: "var(--success)" },
@@ -19,7 +19,7 @@ export function ProductPage() {
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const inCart = cart.some((line) => line.productId === product?.id);
-  useTitle(product?.name ?? "Pieza");
+  useProductSeo(product);
 
   if (!ready) {
     return (

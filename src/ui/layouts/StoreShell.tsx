@@ -2,12 +2,27 @@ import { Suspense, useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { brand } from "@/domain/shared/brand";
 import { useShop } from "@/application/shop/shop-context";
+import { organizationJsonLd } from "@/domain/seo/json-ld";
+import { legalLinks, legalPath } from "@/domain/legal/legal-pages";
+import { CookieBanner, OPEN_COOKIES_EVENT } from "@/ui/components/CookieBanner";
+import { LanguageSelector } from "@/ui/components/LanguageSelector";
+import { NewsletterForm } from "@/ui/components/NewsletterForm";
+import { t } from "@/ui/i18n/i18n";
+import { useJsonLd } from "@/ui/seo/use-seo";
 
 export function StoreShell() {
   const { cart, mode, error } = useShop();
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const count = cart.reduce((sum, line) => sum + line.qty, 0);
+
+  useJsonLd(
+    "seo-organization",
+    organizationJsonLd(
+      { name: brand.name, email: brand.supportEmail, legalName: brand.legalName || undefined },
+      window.location.origin,
+    ),
+  );
 
   useEffect(() => {
     setOpen(false);
@@ -16,7 +31,7 @@ export function StoreShell() {
 
   return (
     <div className="store">
-      <p className="announcement">El taller envía directo a casa · 3 a 7 días · envío gratis desde 50 €</p>
+      <p className="announcement">{t("shell.announcement")}</p>
       <header className="site-header">
         <div className="wrap header-row">
           <Link className="brand" to="/">
@@ -26,22 +41,28 @@ export function StoreShell() {
             className="menu-btn"
             type="button"
             aria-expanded={open}
+            aria-controls="nav-principal"
             onClick={() => setOpen((value) => !value)}
           >
-            Menú
+            {t("shell.menu")}
           </button>
-          <nav className={open ? "open" : ""}>
-            <Link to="/catalogo">Catálogo</Link>
-            <Link to="/seguimiento">Seguimiento</Link>
-            <Link to="/cesta">
-              Cesta{count > 0 ? ` (${count})` : ""}
-            </Link>
+          <nav id="nav-principal" aria-label={t("shell.nav.main")} className={open ? "open" : ""}>
+            <Link to="/catalogo">{t("shell.nav.catalog")}</Link>
+            <Link to="/seguimiento">{t("shell.nav.track")}</Link>
+            <Link to="/cesta">{count > 0 ? t("shell.nav.cartCount", { count }) : t("shell.nav.cart")}</Link>
           </nav>
         </div>
       </header>
-      {error ? <p className="banner wrap">{error}</p> : null}
-      <main id="contenido">
-        <Suspense fallback={<p className="boot">Cargando…</p>}>
+      <p className="sr-only" role="status" aria-live="polite">
+        {count > 0 ? t("shell.cartStatus", { count }) : ""}
+      </p>
+      {error ? (
+        <p className="banner wrap" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <main id="contenido" tabIndex={-1}>
+        <Suspense fallback={<p className="boot" role="status">{t("shell.loading")}</p>}>
           <Outlet />
         </Suspense>
       </main>
@@ -49,16 +70,35 @@ export function StoreShell() {
         <div className="wrap footer-grid">
           <div>
             <p className="brand footer-brand">{brand.name}</p>
-            <p>No hay almacén. Cobras el pedido y el taller lo manda a casa del cliente.</p>
+            <p>{t("shell.footer.tagline")}</p>
           </div>
-          <div className="footer-links">
-            <Link to="/catalogo">Catálogo</Link>
-            <Link to="/seguimiento">Seguir un pedido</Link>
-            <Link to="/admin">Panel</Link>
+          <nav className="footer-links" aria-label={t("shell.footer.links")}>
+            <Link to="/catalogo">{t("shell.nav.catalog")}</Link>
+            <Link to="/seguimiento">{t("shell.footer.track")}</Link>
+            <Link to="/admin">{t("shell.footer.panel")}</Link>
+          </nav>
+          <div className="footer-extra">
+            <NewsletterForm />
+            <nav className="legal-nav" aria-label={t("shell.footer.legal")}>
+              {legalLinks.map((link) => (
+                <Link key={link.slug} to={legalPath(link.slug)}>
+                  {link.label}
+                </Link>
+              ))}
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => window.dispatchEvent(new Event(OPEN_COOKIES_EVENT))}
+              >
+                {t("shell.footer.cookies")}
+              </button>
+            </nav>
+            <LanguageSelector />
           </div>
-          {mode === "demo" ? <p className="muted">Demo: lo que vendas aquí se guarda solo en este navegador.</p> : null}
+          {mode === "demo" ? <p className="muted">{t("shell.footer.demo")}</p> : null}
         </div>
       </footer>
+      <CookieBanner />
     </div>
   );
 }

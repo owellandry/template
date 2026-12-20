@@ -574,3 +574,40 @@ on conflict (id) do nothing;
 -- update public.profiles
 -- set role = 'admin'
 -- where id = (select id from auth.users where email = 'tu@correo.com');
+
+-- ---------------------------------------------------------------------------
+-- Newsletter: alta anónima con consentimiento, lectura solo para admins.
+-- confirmed_at queda vacío hasta que exista el doble opt-in (requiere emails).
+-- ---------------------------------------------------------------------------
+create table if not exists public.newsletter_subscribers (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  consent_at timestamptz not null default now(),
+  confirmed_at timestamptz,
+  created_at timestamptz not null default now(),
+  constraint newsletter_email_format check (
+    email = lower(email) and char_length(email) <= 254 and email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]{2,}$'
+  )
+);
+create unique index if not exists newsletter_subscribers_email_key on public.newsletter_subscribers (email);
+
+alter table public.newsletter_subscribers enable row level security;
+
+drop policy if exists "alta anonima en la newsletter" on public.newsletter_subscribers;
+create policy "alta anonima en la newsletter" on public.newsletter_subscribers
+  for insert to anon, authenticated
+  with check (confirmed_at is null);
+
+drop policy if exists "admin lee la newsletter" on public.newsletter_subscribers;
+create policy "admin lee la newsletter" on public.newsletter_subscribers
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "admin borra de la newsletter" on public.newsletter_subscribers;
+create policy "admin borra de la newsletter" on public.newsletter_subscribers
+  for delete to authenticated
+  using (public.is_admin());
+
+revoke all on public.newsletter_subscribers from anon, authenticated;
+grant insert (email, consent_at) on public.newsletter_subscribers to anon, authenticated;
+grant select, delete on public.newsletter_subscribers to authenticated;
