@@ -9,3 +9,4 @@ dist
 !.env.example
 *.local
 .DS_Store
+!.dev.vars.example
