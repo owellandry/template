@@ -73,19 +73,19 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 
 ## Fase 3 · Panel
 
-- [ ] **Pedidos**: búsqueda, filtros por estado/fecha, acciones en lote, exportar CSV · M · alto
-- [ ] **Historial de estados** por pedido (tabla `order_events`) · M · alto
-- [ ] **Cancelar pedido y reembolso** · M · medio
-- [ ] **Albarán / factura** imprimible (con datos fiscales e IVA) · L · alto
-- [ ] **Enviar el pedido al proveedor** desde la app (email o PDF), no copiar a mano · M · alto
+- [x] **Pedidos**: búsqueda, filtros por estado/fecha (en la URL), acciones en lote con confirmación, exportar CSV (`;`, BOM) · M · alto
+- [x] **Historial de estados** por pedido (tabla `order_events` con trigger; línea de tiempo en la ficha) · M · alto
+- [x] **Cancelar pedido y reembolso** (motivo obligatorio, seguimiento editable) · M · medio — marcar reembolsado no mueve dinero: se devuelve a mano o desde Stripe
+- [x] **Albarán / factura** imprimible (datos fiscales, IVA con redondeo por línea, numeración correlativa en servidor) · L · alto — sin Veri*factu (Fase 5)
+- [x] **Enviar el pedido al proveedor** desde la app (email por el Worker; reenvío de emails al cliente) · M · alto — sin probar con Resend ni Supabase reales
 - [ ] **Productos**: duplicar, archivar, edición masiva, subida de imagen · M · medio
-- [ ] **Proveedores**: histórico por proveedor, plazo real, pedidos asociados · M · medio
-- [ ] **Clientes**: listado agregado desde pedidos y su historial · M · medio
+- [x] **Proveedores**: histórico por proveedor, plazo real, pedidos asociados · M · medio
+- [x] **Clientes**: listado agregado desde pedidos y su historial (`/admin/clientes`) · M · medio
 - [ ] **Informes**: ventas, margen, top piezas, gráficas por mes · L · alto
 - [ ] **Gestión de admins y roles** desde el panel (super admin, admin, cliente) · M · medio
 - [ ] **Editor de tema desde el panel**: header, navbar, footer, colores y tipografía sobre componentes prehechos · L · alto
 - [ ] **Auditoría** de cambios del panel · M · bajo
-- [ ] **Notificaciones en tiempo real** de pedidos nuevos (Supabase Realtime) · M · medio
+- [x] **Notificaciones en tiempo real** de pedidos nuevos (Supabase Realtime; evento `storage` en demo) · M · medio — sin probar contra Supabase real
 - [ ] **Ajustes completos**: marca, IBAN, envío, pagos, datos, backups, reset demo · M · alto
 - [ ] **Exportar / importar respaldo** de datos · M · medio
 - [ ] **Command palette** y atajos (opcional) · M · bajo

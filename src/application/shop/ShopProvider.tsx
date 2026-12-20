@@ -9,7 +9,8 @@ import { defaultShippingConfig } from "@/domain/shipping/shipping";
 import { createShopBackend } from "@/infrastructure/shop-backend";
 import type { ShopBackend } from "@/application/ports/shop-backend";
 import type { CartLine } from "@/domain/cart/cart";
-import type { Order } from "@/domain/order/order";
+import type { NewOrderNotice, Order } from "@/domain/order/order";
+import { requireReason, requiresReason } from "@/domain/order/order-rules";
 import type { Product } from "@/domain/product/product";
 import type { Supplier } from "@/domain/supplier/supplier";
 import { ShopContext, type ShopValue } from "./shop-context";
@@ -32,6 +33,16 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartLine[]>(() => cartStorage.load());
   const [isAdmin, setIsAdmin] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
+  const [newOrders, setNewOrders] = useState<NewOrderNotice[]>([]);
+
+  // Pedidos nuevos en tiempo real, solo con sesión de admin (Supabase Realtime o evento `storage` en la demo).
+  useEffect(() => {
+    if (!backend || !isAdmin) return;
+    return backend.orders.subscribeNew((notice) => {
+      setNewOrders((current) => (current.some((entry) => entry.id === notice.id) ? current : [...current, notice]));
+      void backend.orders.list().then(setOrders, () => undefined);
+    });
+  }, [backend, isAdmin]);
 
   useEffect(() => {
     let live = true;
@@ -210,12 +221,26 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       await reloadAdmin();
     },
     async updateOrder(id, patch) {
-      await backend.orders.update(id, patch);
+      // Cancelar o reembolsar exige motivo (la base de datos también lo comprueba).
+      const before = orders.find((entry) => entry.id === id);
+      const note = before && before.status !== patch.status && requiresReason(patch.status) ? requireReason(patch.note ?? "") : patch.note;
+      await backend.orders.update(id, { ...patch, note });
       // Cancelar devuelve stock: se refresca también el catálogo.
       const [nextOrders, nextProducts] = await Promise.all([backend.orders.list(), backend.products.list()]);
       setOrders(nextOrders);
       setProducts(nextProducts);
     },
+    orderEvents: (orderId) => backend.orders.events(orderId),
+    getInvoice: (orderId) => backend.orders.getInvoice(orderId),
+    issueInvoice: (orderId, vatBp) => backend.orders.issueInvoice(orderId, vatBp),
+    async sendToSupplier(orderId, supplierId) {
+      const result = await backend.orders.sendToSupplier(orderId, supplierId);
+      setOrders(await backend.orders.list());
+      return result;
+    },
+    resendCustomerEmail: (orderId, event) => backend.orders.resendCustomerEmail(orderId, event),
+    newOrders,
+    clearNewOrders: () => setNewOrders([]),
     async resetDemo() {
       await backend.resetDemo();
       setProducts(await backend.products.list());
