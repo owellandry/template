@@ -1,8 +1,15 @@
-export function euros(cents: number): string {
+import { shop, type Currency } from "./shop";
+
+export function formatMoney(cents: number, currency: Currency): string {
   return new Intl.NumberFormat("es-ES", {
     style: "currency",
-    currency: "EUR",
+    currency,
   }).format(cents / 100);
+}
+
+/** Da formato con la moneda configurada en la tienda (por defecto, euros). */
+export function euros(cents: number): string {
+  return formatMoney(cents, shop.currency);
 }
 
 export function eurosToCents(value: string): number {

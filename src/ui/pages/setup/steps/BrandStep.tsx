@@ -14,11 +14,9 @@ export function BrandStep({ value, onChange }: Props) {
   return (
     <>
       <div>
-        <p className="eyebrow">Paso 1 · Marca</p>
+        <p className="eyebrow">Marca</p>
         <h1>¿Cómo se llama la tienda?</h1>
-        <p className="muted">
-          Estos datos salen en la web, en el correo de soporte y en la transferencia del pago.
-        </p>
+        <p className="muted">Estos datos salen en la web y en el correo de soporte.</p>
       </div>
       <div className="setup-grid">
         <Field label="Nombre de la tienda">
@@ -30,12 +28,6 @@ export function BrandStep({ value, onChange }: Props) {
             value={value.supportEmail}
             onChange={(event) => set("supportEmail", event.target.value)}
           />
-        </Field>
-        <Field label="Titular de la cuenta">
-          <input value={value.bankHolder} onChange={(event) => set("bankHolder", event.target.value)} />
-        </Field>
-        <Field label="IBAN para transferencias">
-          <input value={value.bankIban} onChange={(event) => set("bankIban", event.target.value)} />
         </Field>
       </div>
     </>
