@@ -21,6 +21,8 @@ const productRow: ProductRow = {
   description: "Una taza de barro.",
   category: "Hogar",
   image_url: "https://x.test/a.png",
+  images: ["https://x.test/a.png"],
+  stock: null,
   motif: "cup",
   swatch: "#aabbcc",
   supplier_sku: "SKU-1",

@@ -9,10 +9,12 @@ import { euros } from "@/domain/shared/money";
 import { formatDate } from "@/domain/shared/text";
 import { useTitle } from "@/ui/hooks/use-title";
 import type { OrderStatus } from "@/domain/order/order";
+import { returnReasons } from "@/domain/order/returns";
 
 export function OrderPage() {
   const { id } = useParams();
-  const { orders, suppliers, updateOrder } = useShop();
+  const { orders, suppliers, updateOrder, resolveReturn } = useShop();
+  const [returnNote, setReturnNote] = useState("");
   const order = orders.find((entry) => entry.id === id);
   const [ref, setRef] = useState(order?.supplierRef ?? "");
   const [error, setError] = useState("");
@@ -40,7 +42,7 @@ export function OrderPage() {
   const current = order;
   const purchases = supplierPurchases(current, suppliers);
   const upcoming = nextStatus(current.status);
-  const margin = current.subtotalCents - current.costCents;
+  const margin = current.subtotalCents - current.discountCents - current.costCents;
 
   async function save(status: OrderStatus, supplierRef: string) {
     setPending(true);
@@ -49,6 +51,19 @@ export function OrderPage() {
       await updateOrder(current.id, { status, supplierRef });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "No pude actualizar el pedido.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function resolve(decision: "reembolsar" | "rechazar") {
+    setPending(true);
+    setError("");
+    try {
+      await resolveReturn(current.id, decision, returnNote);
+      setReturnNote("");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No pude resolver la devolución.");
     } finally {
       setPending(false);
     }
@@ -98,7 +113,12 @@ export function OrderPage() {
               <br />
               {order.country}
             </p>
-            <p className="muted">Pago: {paymentLabel[order.paymentMethod]}</p>
+            <p className="muted">
+              Pago: {paymentLabel[order.paymentMethod]}
+              {order.paymentRef ? ` (${order.paymentRef})` : ""}
+              <br />
+              {order.shippingMethod === "recogida" ? "Recogida en tienda" : `Envío: ${order.shippingZone || "—"}`}
+            </p>
             {order.notes ? <p>Nota: {order.notes}</p> : null}
           </section>
           <section className="form-section">
@@ -107,6 +127,12 @@ export function OrderPage() {
               <span>Piezas</span>
               <span>{euros(order.subtotalCents)}</span>
             </p>
+            {order.discountCents > 0 ? (
+              <p>
+                <span>Descuento ({order.couponCode})</span>
+                <span>−{euros(order.discountCents)}</span>
+              </p>
+            ) : null}
             <p>
               <span>Envío cobrado</span>
               <span>{order.shippingCents === 0 ? "Gratis" : euros(order.shippingCents)}</span>
@@ -144,7 +170,7 @@ export function OrderPage() {
                   const supplier = suppliers.find((entry) => entry.id === item.supplierId);
                   return (
                     <tr key={item.id}>
-                      <td><strong>{item.name}</strong></td>
+                      <td><strong>{item.name}</strong>{item.variantLabel ? ` · ${item.variantLabel}` : ""}</td>
                       <td>{item.supplierSku} · {supplier?.name ?? "Taller"}</td>
                       <td>{item.qty}</td>
                       <td>{euros(item.unitPriceCents * item.qty)}</td>
@@ -156,6 +182,40 @@ export function OrderPage() {
             </table>
           </div>
         </section>
+
+        {order.returnRequest ? (
+          <section className="form-section">
+            <h2>Devolución</h2>
+            <p>
+              Motivo: {returnReasons[order.returnRequest.reason]} · {formatDate(order.returnRequest.createdAt)}
+            </p>
+            {order.returnRequest.comment ? <p>«{order.returnRequest.comment}»</p> : null}
+            {order.returnRequest.status === "solicitada" ? (
+              <>
+                <label className="field">
+                  <span>Respuesta para el cliente (opcional)</span>
+                  <input value={returnNote} maxLength={300} onChange={(event) => setReturnNote(event.target.value)} />
+                </label>
+                <div className="form-actions">
+                  <button className="btn solid" type="button" disabled={pending} onClick={() => void resolve("reembolsar")}>
+                    Aceptar y marcar reembolsado
+                  </button>
+                  <button className="btn danger" type="button" disabled={pending} onClick={() => void resolve("rechazar")}>
+                    Rechazar
+                  </button>
+                </div>
+                <p className="muted">
+                  Marcar reembolsado no devuelve el dinero: hazlo tú (transferencia, o desde Stripe si pagó con tarjeta).
+                </p>
+              </>
+            ) : (
+              <p className="muted">
+                {order.returnRequest.status === "reembolsada" ? "Reembolsada" : "Rechazada"}
+                {order.returnRequest.note ? ` · ${order.returnRequest.note}` : ""}
+              </p>
+            )}
+          </section>
+        ) : null}
 
         <section className="form-section">
           <h2>Texto para el proveedor</h2>
@@ -203,7 +263,7 @@ export function OrderPage() {
                 {nextStatusLabel[order.status]}
               </button>
             ) : null}
-            {order.status !== "cancelado" && order.status !== "entregado" ? (
+            {order.status !== "cancelado" && order.status !== "entregado" && order.status !== "devolucion" && order.status !== "reembolsado" ? (
               <button className="btn danger" type="button" disabled={pending} onClick={() => void save("cancelado", ref)}>
                 Cancelar pedido
               </button>

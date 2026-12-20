@@ -30,6 +30,7 @@ const CheckoutPage = chunk(() => import("@/ui/pages/store/CheckoutPage"), "Check
 const ThanksPage = chunk(() => import("@/ui/pages/store/ThanksPage"), "ThanksPage");
 const LegalPage = chunk(() => import("@/ui/pages/store/LegalPage"), "LegalPage");
 const TrackPage = chunk(() => import("@/ui/pages/store/TrackPage"), "TrackPage");
+const FavoritesPage = chunk(() => import("@/ui/pages/store/FavoritesPage"), "FavoritesPage");
 
 // Panel
 const LoginPage = chunk(() => import("@/ui/pages/admin/LoginPage"), "LoginPage");
@@ -40,6 +41,7 @@ const ProductsPage = chunk(() => import("@/ui/pages/admin/ProductsPage"), "Produ
 const ProductFormPage = chunk(() => import("@/ui/pages/admin/ProductFormPage"), "ProductFormPage");
 const SuppliersPage = chunk(() => import("@/ui/pages/admin/SuppliersPage"), "SuppliersPage");
 const SettingsPage = chunk(() => import("@/ui/pages/admin/SettingsPage"), "SettingsPage");
+const CouponsPage = chunk(() => import("@/ui/pages/admin/CouponsPage"), "CouponsPage");
 
 /** Rutas públicas: la tienda, envuelta en su layout. */
 export const publicRoutes: RouteObject[] = [
@@ -54,6 +56,7 @@ export const publicRoutes: RouteObject[] = [
       { path: "gracias/:number", element: <ThanksPage /> },
       { path: "seguimiento", element: <TrackPage /> },
       { path: "legal/:slug", element: <LegalPage /> },
+      { path: "favoritos", element: <FavoritesPage /> },
     ],
   },
 ];
@@ -73,6 +76,7 @@ export const privateRoutes: RouteObject[] = [
       { path: "productos", element: <ProductsPage /> },
       { path: "productos/:id", element: <ProductFormPage /> },
       { path: "proveedores", element: <SuppliersPage /> },
+      { path: "cupones", element: <CouponsPage /> },
       { path: "ajustes", element: <SettingsPage /> },
     ],
   },

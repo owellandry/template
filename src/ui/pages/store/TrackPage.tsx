@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { Field } from "@/ui/components/Field";
 import { StatusPill } from "@/ui/components/visuals";
 import { statusMeta, statusOrder } from "@/ui/labels";
+import { canRequestReturn, returnReasons } from "@/domain/order/returns";
+import type { ReturnReason } from "@/domain/order/order";
 import { useShop } from "@/application/shop/shop-context";
 import { euros } from "@/domain/shared/money";
 import { formatDate } from "@/domain/shared/text";
@@ -10,12 +12,33 @@ import type { PublicOrder } from "@/domain/order/order";
 
 export function TrackPage() {
   useTitle("Seguimiento");
-  const { lookupOrder } = useShop();
+  const { lookupOrder, requestReturn } = useShop();
   const [number, setNumber] = useState("");
   const [email, setEmail] = useState("");
   const [order, setOrder] = useState<PublicOrder | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [reason, setReason] = useState<ReturnReason>("no_es_lo_esperado");
+  const [comment, setComment] = useState("");
+  const [returnError, setReturnError] = useState("");
+
+  async function onReturn(event: FormEvent) {
+    event.preventDefault();
+    if (!order) return;
+    setPending(true);
+    setReturnError("");
+    try {
+      await requestReturn(order.number, email, { reason, comment });
+      const fresh = await lookupOrder(order.number, email);
+      if (fresh) setOrder(fresh);
+      setReturning(false);
+    } catch (caught) {
+      setReturnError(caught instanceof Error ? caught.message : "No pude pedir la devolución.");
+    } finally {
+      setPending(false);
+    }
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -61,7 +84,7 @@ export function TrackPage() {
           </p>
           {order.status === "cancelado" ? (
             <p>Este pedido está cancelado.</p>
-          ) : (
+          ) : order.status === "devolucion" || order.status === "reembolsado" ? null : (
             <ol className="timeline">
               {statusOrder.map((status) => (
                 <li key={status} className={status === order.status ? "on" : ""}>
@@ -78,6 +101,50 @@ export function TrackPage() {
               </li>
             ))}
           </ul>
+          {order.returnRequest ? (
+            <div className="note-card">
+              <h3>Devolución</h3>
+              <p>
+                Motivo: {returnReasons[order.returnRequest.reason]} ·{" "}
+                {order.returnRequest.status === "solicitada"
+                  ? "Pedida, la estamos revisando."
+                  : order.returnRequest.status === "reembolsada"
+                    ? "Aceptada y reembolsada."
+                    : "Rechazada."}
+              </p>
+              {order.returnRequest.note ? <p>{order.returnRequest.note}</p> : null}
+            </div>
+          ) : canRequestReturn(order.status) ? (
+            returning ? (
+              <form className="stack" onSubmit={(event) => void onReturn(event)}>
+                <Field label="Motivo">
+                  <select value={reason} onChange={(event) => setReason(event.target.value as ReturnReason)}>
+                    {Object.entries(returnReasons).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Cuéntanos más, si quieres">
+                  <textarea value={comment} maxLength={500} onChange={(event) => setComment(event.target.value)} />
+                </Field>
+                {returnError ? <p className="form-error">{returnError}</p> : null}
+                <div className="hero-actions">
+                  <button className="btn solid" type="submit" disabled={pending}>
+                    {pending ? "Enviando…" : "Pedir la devolución"}
+                  </button>
+                  <button className="btn" type="button" onClick={() => setReturning(false)}>
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button className="btn" type="button" onClick={() => setReturning(true)}>
+                Quiero devolver este pedido
+              </button>
+            )
+          ) : null}
         </article>
       ) : null}
       </div>

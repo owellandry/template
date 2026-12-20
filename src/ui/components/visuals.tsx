@@ -4,7 +4,10 @@ import { leadText, safeImage } from "@/domain/shared/text";
 import { useShop } from "@/application/shop/shop-context";
 import type { OrderStatus } from "@/domain/order/order";
 import type { Motif, Product } from "@/domain/product/product";
+import { isLowStock, isSoldOut, priceRange } from "@/domain/product/stock";
+import { useFavorites } from "@/ui/hooks/use-lists";
 import { Link } from "react-router-dom";
+import { useState } from "react";
 
 const stockConfig: Record<string, { label: string; color: string }> = {
   disponible: { label: "En el taller", color: "var(--success)" },
@@ -32,12 +35,65 @@ export function MotifMark({ name }: { name: string }) {
   );
 }
 
-export function ProductVisual({ product, alt }: { product: Product; alt?: string }) {
-  const image = safeImage(product.imageUrl);
+export function ProductVisual({ product, alt, src }: { product: Product; alt?: string; src?: string }) {
+  const image = safeImage(src ?? product.imageUrl);
   return (
     <div className="visual" style={{ background: product.swatch }}>
       {image ? <img src={image} alt={alt ?? ""} /> : <MotifMark name={product.motif} />}
     </div>
+  );
+}
+
+/** Foto grande con miniaturas para cambiar de foto. Sin fotos, el dibujo de la pieza. */
+export function ProductGallery({ product }: { product: Product }) {
+  const photos = product.images.length > 0 ? product.images : product.imageUrl ? [product.imageUrl] : [];
+  const [index, setIndex] = useState(0);
+  const current = photos[Math.min(index, Math.max(0, photos.length - 1))];
+  return (
+    <div className="gallery">
+      <ProductVisual product={product} alt={product.name} src={current} />
+      {photos.length > 1 ? (
+        <ul className="gallery-thumbs" aria-label="Fotos de la pieza">
+          {photos.map((photo, position) => (
+            <li key={photo}>
+              <button
+                type="button"
+                className={position === index ? "on" : ""}
+                onClick={() => setIndex(position)}
+                aria-label={`Ver la foto ${position + 1} de ${photos.length}`}
+                aria-current={position === index}
+              >
+                <img src={safeImage(photo) ?? ""} alt="" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+export function FavoriteButton({ product }: { product: Product }) {
+  const favorites = useFavorites();
+  const on = favorites.has(product.id);
+  return (
+    <button
+      type="button"
+      className={`fav ${on ? "on" : ""}`}
+      aria-pressed={on}
+      aria-label={on ? `Quitar ${product.name} de favoritos` : `Guardar ${product.name} en favoritos`}
+      onClick={() => favorites.toggle(product.id)}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20">
+        <path
+          d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"
+          fill={on ? "currentColor" : "none"}
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
   );
 }
 
@@ -47,12 +103,18 @@ export function StatusPill({ status }: { status: OrderStatus }) {
 
 export function ProductCard({ product }: { product: Product }) {
   const { addToCart, cart } = useShop();
-  const soldOut = !product.active || product.supplierStock === "agotado";
+  const soldOut = !product.active || isSoldOut(product);
+  const hasVariants = product.variants.length > 0;
   const inCart = cart.some((line) => line.productId === product.id);
   const stock = stockConfig[product.supplierStock] ?? stockConfig.disponible;
+  const range = priceRange(product);
+  const low = isLowStock(product);
 
   return (
     <article className="product-card">
+      <div className="card-fav">
+        <FavoriteButton product={product} />
+      </div>
       <Link to={`/producto/${product.slug}`}>
         <ProductVisual product={product} alt={product.name} />
         <h3>{product.name}</h3>
@@ -60,21 +122,30 @@ export function ProductCard({ product }: { product: Product }) {
       <p className="muted" style={{ fontSize: "0.88rem" }}>
         {leadText(product.leadDays)} · {product.category}
       </p>
-      {product.supplierStock === "bajo" && (
+      {low && (
         <p style={{ color: stock.color, fontSize: "0.82rem", fontWeight: 600, margin: "4px 0 8px" }}>
-          {stock.label}
+          Quedan pocas
         </p>
       )}
       <div className="price-row">
-        <strong>{euros(product.priceCents)}</strong>
-        <button
-          className="btn tiny"
-          type="button"
-          disabled={soldOut || inCart}
-          onClick={() => !soldOut && addToCart(product.id)}
-        >
-          {inCart ? "En cesta" : soldOut ? stock.label : "Añadir"}
-        </button>
+        <strong>
+          {range.min !== range.max ? "Desde " : ""}
+          {euros(range.min)}
+        </strong>
+        {hasVariants && !soldOut ? (
+          <Link className="btn tiny" to={`/producto/${product.slug}`}>
+            Elegir
+          </Link>
+        ) : (
+          <button
+            className="btn tiny"
+            type="button"
+            disabled={soldOut || inCart}
+            onClick={() => !soldOut && addToCart(product.id)}
+          >
+            {inCart ? "En cesta" : soldOut ? "Agotado" : "Añadir"}
+          </button>
+        )}
       </div>
     </article>
   );

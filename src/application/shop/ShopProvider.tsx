@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createLocalCartStorage } from "@/infrastructure/cart/local-cart-storage";
+import { createStripeGateway } from "@/infrastructure/payments/stripe-gateway";
+import type { StoreSettings } from "@/application/ports/settings-repository";
+import { addLine, setLineQty } from "@/domain/cart/cart";
+import type { Coupon, PublicCoupon } from "@/domain/coupon/coupon";
+import { findVariant, isSoldOut, maxQty } from "@/domain/product/stock";
+import { defaultShippingConfig } from "@/domain/shipping/shipping";
 import { createShopBackend } from "@/infrastructure/shop-backend";
 import type { ShopBackend } from "@/application/ports/shop-backend";
 import type { CartLine } from "@/domain/cart/cart";
@@ -16,6 +22,13 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [settings, setSettings] = useState<StoreSettings>(() => ({
+    shipping: defaultShippingConfig(),
+    cardEnabled: false,
+  }));
+  const [coupon, setCoupon] = useState<PublicCoupon | null>(null);
+  const payment = useMemo(() => createStripeGateway(), []);
   const [cart, setCart] = useState<CartLine[]>(() => cartStorage.load());
   const [isAdmin, setIsAdmin] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
@@ -41,22 +54,27 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     let live = true;
     void (async () => {
       try {
-        const [session, nextProducts] = await Promise.all([
+        const [session, nextProducts, nextSettings] = await Promise.all([
           backend.auth.currentSession(),
           backend.products.list(),
+          // Un esquema antiguo sin las columnas nuevas no tiene que romper la tienda.
+          backend.settings.load().catch(() => null),
         ]);
         if (!live) return;
         setProducts(nextProducts);
+        if (nextSettings) setSettings(nextSettings);
         if (session) {
-          const [nextSuppliers, nextOrders] = await Promise.all([
+          const [nextSuppliers, nextOrders, nextCoupons] = await Promise.all([
             backend.suppliers.list(),
             backend.orders.list(),
+            backend.coupons.list().catch(() => []),
           ]);
           if (!live) return;
           setEmail(session.email);
           setIsAdmin(true);
           setSuppliers(nextSuppliers);
           setOrders(nextOrders);
+          setCoupons(nextCoupons);
         }
       } catch (caught) {
         if (!live) return;
@@ -77,14 +95,16 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   async function reloadAdmin() {
     if (!backend) return;
-    const [nextProducts, nextSuppliers, nextOrders] = await Promise.all([
+    const [nextProducts, nextSuppliers, nextOrders, nextCoupons] = await Promise.all([
       backend.products.list(),
       backend.suppliers.list(),
       backend.orders.list(),
+      backend.coupons.list().catch(() => []),
     ]);
     setProducts(nextProducts);
     setSuppliers(nextSuppliers);
     setOrders(nextOrders);
+    setCoupons(nextCoupons);
   }
 
   if (!backend) return <p className="boot">Cargando la tienda…</p>;
@@ -96,38 +116,68 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     products,
     suppliers,
     orders,
+    coupons,
+    settings,
+    coupon,
+    payment,
     cart,
     isAdmin,
     email,
-    addToCart(productId, qty = 1) {
+    addToCart(productId, qty = 1, variantId = null) {
       const product = products.find((entry) => entry.id === productId);
-      if (!product || !product.active || product.supplierStock === "agotado") return;
-      const current = cart.find((line) => line.productId === productId);
-      const nextQty = Math.min(20, (current?.qty ?? 0) + qty);
-      rememberCart([
-        ...cart.filter((line) => line.productId !== productId),
-        { productId, qty: nextQty },
-      ]);
+      if (!product || !product.active || isSoldOut(product)) return;
+      const variant = findVariant(product, variantId);
+      // Una pieza con variantes no se añade sin elegir una.
+      if (product.variants.length > 0 && !variant) return;
+      const limit = maxQty(product, variant);
+      if (limit < 1) return;
+      rememberCart(addLine(cart, { productId, variantId: variant?.id ?? null, qty }, limit));
     },
-    setQty(productId, qty) {
-      if (qty <= 0) {
-        rememberCart(cart.filter((line) => line.productId !== productId));
-        return;
-      }
-      rememberCart(
-        cart.map((line) => (line.productId === productId ? { ...line, qty: Math.min(20, qty) } : line)),
-      );
+    setQty(productId, qty, variantId = null) {
+      const product = products.find((entry) => entry.id === productId);
+      const limit = product ? Math.max(1, maxQty(product, findVariant(product, variantId))) : 20;
+      rememberCart(setLineQty(cart, { productId, variantId }, qty, limit));
     },
     clearCart() {
       rememberCart([]);
+      setCoupon(null);
+    },
+    async applyCoupon(code, subtotalCents) {
+      const checked = await backend.coupons.check(code, subtotalCents);
+      setCoupon(checked);
+      return checked;
+    },
+    removeCoupon() {
+      setCoupon(null);
     },
     async placeOrder(input) {
-      const order = await backend.orders.place({ ...input, items: cart });
+      const order = await backend.orders.place({ ...input, couponCode: coupon?.code ?? "", items: cart });
       rememberCart([]);
+      setCoupon(null);
+      // El stock ha cambiado: se vuelve a leer el catálogo para que la tienda no enseñe unidades que ya no hay.
+      setProducts(await backend.products.list());
       if (isAdmin) setOrders(await backend.orders.list());
       return order;
     },
     lookupOrder: (number, mail) => backend.orders.lookup(number, mail),
+    requestReturn: (number, mail, input) => backend.orders.requestReturn(number, mail, input),
+    async resolveReturn(orderId, decision, note) {
+      await backend.orders.resolveReturn(orderId, decision, note);
+      setOrders(await backend.orders.list());
+    },
+    uploadImage: (file) => backend.images.upload(file),
+    async saveSettings(next) {
+      await backend.settings.save(next);
+      setSettings(next);
+    },
+    async saveCoupon(input) {
+      await backend.coupons.save(input);
+      setCoupons(await backend.coupons.list());
+    },
+    async deleteCoupon(id) {
+      await backend.coupons.remove(id);
+      setCoupons(await backend.coupons.list());
+    },
     async signIn(nextEmail, password) {
       const session = await backend.auth.signIn(nextEmail, password);
       setEmail(session.email);
@@ -140,6 +190,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       setIsAdmin(false);
       setSuppliers([]);
       setOrders([]);
+      setCoupons([]);
       setProducts(await backend.products.list());
     },
     async saveProduct(input) {
@@ -160,11 +211,16 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     },
     async updateOrder(id, patch) {
       await backend.orders.update(id, patch);
-      setOrders(await backend.orders.list());
+      // Cancelar devuelve stock: se refresca también el catálogo.
+      const [nextOrders, nextProducts] = await Promise.all([backend.orders.list(), backend.products.list()]);
+      setOrders(nextOrders);
+      setProducts(nextProducts);
     },
     async resetDemo() {
       await backend.resetDemo();
       setProducts(await backend.products.list());
+      setCoupon(null);
+      setSettings(await backend.settings.load());
       if (isAdmin) {
         setSuppliers(await backend.suppliers.list());
         setOrders(await backend.orders.list());
