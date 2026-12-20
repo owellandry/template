@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  FREE_SHIPPING_FROM_CENTS,
-  SHIPPING_CENTS,
   marginCents,
   marginPercent,
   quote,
   shippingCentsFor,
 } from "@/domain/pricing/pricing";
+import { defaultShippingSettings } from "@/domain/shared/shop";
 import { product } from "./helpers/fixtures";
+
+const SHIPPING_CENTS = defaultShippingSettings.shippingCents;
+const FREE_SHIPPING_FROM_CENTS = defaultShippingSettings.freeShippingFromCents;
 
 const line = (productId = "p-1", qty = 1) => ({ productId, qty });
 

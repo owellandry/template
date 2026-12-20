@@ -1,8 +1,8 @@
 import type { Product } from "@/domain/product/product";
+import { shop, type ShippingSettings } from "@/domain/shared/shop";
 
-// Mantén estos números iguales que en supabase/schema.sql.
-export const FREE_SHIPPING_FROM_CENTS = 5000;
-export const SHIPPING_CENTS = 490;
+// El envío sale de la configuración de la tienda (`shop`), que se rellena en /setup.
+// En Supabase, `place_order` lee los mismos valores de la tabla `shop_settings`.
 
 export type QuoteLine = {
   product: Product;
@@ -19,14 +19,18 @@ export type Quote = {
   totalCents: number;
 };
 
-export function shippingCentsFor(subtotalCents: number): number {
+export function shippingCentsFor(
+  subtotalCents: number,
+  settings: Pick<ShippingSettings, "shippingCents" | "freeShippingFromCents"> = shop,
+): number {
   if (subtotalCents <= 0) return 0;
-  return subtotalCents >= FREE_SHIPPING_FROM_CENTS ? 0 : SHIPPING_CENTS;
+  return subtotalCents >= settings.freeShippingFromCents ? 0 : settings.shippingCents;
 }
 
 export function quote(
   catalog: Product[],
   items: { productId: string; qty: number }[],
+  settings: Pick<ShippingSettings, "shippingCents" | "freeShippingFromCents"> = shop,
 ): Quote {
   if (items.length === 0) throw new Error("La cesta está vacía.");
   if (items.length > 30) throw new Error("Hay demasiadas líneas en la cesta.");
@@ -53,7 +57,7 @@ export function quote(
 
   const subtotalCents = lines.reduce((sum, line) => sum + line.lineTotalCents, 0);
   const costCents = lines.reduce((sum, line) => sum + line.lineCostCents, 0);
-  const shippingCents = shippingCentsFor(subtotalCents);
+  const shippingCents = shippingCentsFor(subtotalCents, settings);
   return {
     lines,
     subtotalCents,

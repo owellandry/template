@@ -12,9 +12,9 @@ Hecha con React, TypeScript, Tailwind, Supabase y Cloudflare Workers.
 
 1. Al desplegar, la app arranca vacía: sin configuración no hay tienda.
 2. Cualquier ruta manda a `/setup`, que tiene prioridad sobre todo lo demás.
-3. El asistente pide lo necesario paso a paso: marca y datos de cobro, dónde viven los datos, y un resumen antes de instalar.
-4. Al terminar, el sitio queda disponible y `/setup` se deshabilita: no se puede volver a entrar.
-5. En desarrollo se puede reiniciar la instalación desde el propio `/setup`.
+3. El asistente pide lo necesario paso a paso: token de instalación, marca, envío y moneda, métodos de pago (con IBAN validado), dónde viven los datos (con prueba de conexión a Supabase), la cuenta de administrador y un resumen antes de instalar. Si sales a medias, el borrador se guarda en el navegador y lo retomas.
+4. La instalación se guarda en el servidor (KV del Worker), no en el navegador. Al terminar, el sitio queda disponible y `/setup` se bloquea: el Worker responde 409 a cualquier otro intento de instalar.
+5. En desarrollo (`bun run dev`) se puede reiniciar la instalación desde el propio `/setup`. En producción no hay reinicio.
 
 La **pasarela de pago todavía no se toca**: el cobro es manual (transferencia o contra entrega) hasta que se decida el proveedor. El resto de la configuración sí se puede ajustar en la instalación.
 
@@ -40,7 +40,7 @@ Abre la dirección que imprime Vite: te llevará a `/setup`. Elige el modo **dem
 Para probar con datos reales, elige **Supabase** en el paso de datos y sigue la sección siguiente.
 
 ```bash
-bun run test       # pruebas del dominio
+bun run test       # pruebas del dominio, del Worker y de los adaptadores
 bun run typecheck  # TypeScript en modo estricto
 bun run build      # build de producción
 ```
@@ -51,33 +51,79 @@ El asistente pide la URL del proyecto y la clave **anon**. Antes de instalarlo:
 
 1. Crea un proyecto en [supabase.com](https://supabase.com).
 2. En el SQL Editor, ejecuta `supabase/schema.sql`.
-3. Crea tu usuario en Authentication → Users. Para la primera prueba puedes desactivar Confirm email.
-4. Haz admin a ese usuario:
+3. Para la primera instalación, desactiva Confirm email en Authentication → Providers → Email (si no, la cuenta de administrador no puede entrar al instante).
+4. En `/setup`, pega la URL y la clave anon y pulsa **Probar conexión**: comprueba la clave, las tablas y las funciones `place_order`, `lookup_order` y `claim_first_admin`. Si falta algo, te dice que ejecutes `supabase/schema.sql`. No pongas la `service_role` en la web (el asistente la rechaza).
+5. En el paso de administrador, elige correo y clave. Al instalar, el asistente crea la cuenta y la hace admin con la función `claim_first_admin`, que **solo funciona mientras no exista ningún admin**. Ejecuta el esquema e instala seguidos: hasta que haya un admin, cualquier usuario registrado podría reclamarlo.
+
+El precio lo calcula la base de datos al crear el pedido: el navegador no puede inventárselo. El envío, la moneda y los métodos de pago activos salen de la tabla `shop_settings` (una sola fila), que el asistente rellena con la sesión del admin.
+
+### Administrador a mano
+
+Si prefieres no crearlo desde el asistente (casilla «Prefiero crear el administrador a mano»), hazlo en Authentication → Users y luego:
 
 ```sql
 update public.profiles
 set role = 'admin'
 where id = (select id from auth.users where email = 'tu@correo.com');
+
+insert into public.shop_settings (id, currency, shipping_cents, free_shipping_from_cents, transfer_enabled, cod_enabled)
+values (true, 'EUR', 490, 5000, true, true)
+on conflict (id) do update set
+  currency = excluded.currency,
+  shipping_cents = excluded.shipping_cents,
+  free_shipping_from_cents = excluded.free_shipping_from_cents,
+  transfer_enabled = excluded.transfer_enabled,
+  cod_enabled = excluded.cod_enabled,
+  updated_at = now();
 ```
 
-5. En `/setup`, pega la URL y la clave anon. No pongas la `service_role` en la web.
+Escribir en `shop_settings` exige ser admin (RLS), por eso el asistente lo hace con la sesión de la cuenta que acaba de crear. Pon en el SQL los mismos valores que en el asistente: la web usa los de la instalación y la base de datos los de esta tabla.
 
-El precio lo calcula la base de datos al crear el pedido: el navegador no puede inventárselo.
+`lookup_order` (seguimiento de pedido) frena la fuerza bruta: tras 8 búsquedas fallidas en 10 minutos desde la misma IP, o sobre el mismo número de pedido, devuelve un error. La IP viene de `X-Forwarded-For`, que quien llama puede falsear; el límite por número de pedido es el que protege de verdad. Para un límite global, añade además un rate limit en el borde.
 
 También se puede seguir configurando por variables de entorno (`.env.example` → `.env`) si no usas el asistente.
 
 ## Publicar en Cloudflare
 
-La guía de Workers para React + Vite está en la documentación de Cloudflare. Este repo ya trae `cloudflare.config.ts` y el plugin de Vite.
+La guía de Workers para React + Vite está en la documentación de Cloudflare. Este repo ya trae `cloudflare.config.ts` y el plugin de Vite. El Worker (`worker/`) guarda la instalación en **KV** y la protege con un **token de instalación**.
+
+### KV y token de instalación
+
+`cloudflare.config.ts` declara dos bindings:
+
+- `SETUP_KV`: el namespace de KV donde vive la instalación.
+- `SETUP_TOKEN`: un secreto. El primer paso del asistente lo pide, y el Worker lo compara en tiempo constante. Sin él, nadie puede reclamar un despliegue vacío. Si el secreto no existe en producción, el Worker se niega a instalar.
 
 ```bash
 bunx cf auth login
+
+# 1. KV: si el despliegue no lo crea solo, créalo y pon su id en cloudflare.config.ts
+#    (SETUP_KV: bindings.kv({ id: "..." })).
+bunx cf kv namespaces create --help
+
+# 2. Secreto: genera un valor largo y guárdalo en el Worker (te lo pide por stdin o prompt).
+openssl rand -hex 32
+bunx cf workers secrets update SETUP_TOKEN
+
+# 3. Despliega, abre /setup y escribe ese token en el primer paso.
 bun run deploy
 ```
 
+En desarrollo, `bun run dev` usa un KV local simulado. Copia `.dev.vars.example` a `.dev.vars` para poner un `SETUP_TOKEN` local; si no lo pones, en desarrollo el asistente no pide token. Sin Worker (por ejemplo `vite` sobre un hosting estático) el asistente cae a localStorage, solo para probar.
+
+### API del Worker
+
+- `GET /api/setup`: estado público (instalada o no, si exige token). Si está instalada, devuelve la configuración pública, sin secretos.
+- `POST /api/setup/verify`: comprueba el token sin instalar.
+- `POST /api/setup`: instala. Valida todo en el servidor y responde **409** si ya hay instalación, **401** con un token incorrecto y **429** tras demasiados intentos.
+- `POST /api/setup/reset`: solo con `bun run dev` (`DEV_MODE`); en producción responde 403.
+- `GET /api/health`.
+
+Las respuestas de la API llevan cabeceras de seguridad y CSP, y `public/_headers` aplica la CSP de la web (permite `https://*.supabase.co`, `wss://*.supabase.co` y las fuentes de Google). Si usas un dominio propio de Supabase, añádelo a `connect-src` en `worker/security.ts` y en `public/_headers`. El límite de intentos del Worker es en memoria, por IP y por isolate: frena la fuerza bruta casual; para un límite global, usa el binding de rate limit de Cloudflare.
+
 Si configuras Supabase por variables de entorno, `bun run build` mete `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` dentro del JavaScript y tienen que existir antes de construir. Si usas `/setup`, no hacen falta: la conexión se elige al instalar.
 
-El worker responde en `/api/health`. La tienda es la página estática y, al recargar una ruta, Cloudflare devuelve `index.html`.
+La tienda es la página estática y, al recargar una ruta, Cloudflare devuelve `index.html`.
 
 ## Qué incluye la tienda
 
@@ -87,9 +133,9 @@ El worker responde en `/api/health`. La tienda es la página estática y, al rec
 - Un texto por taller, listo para copiar, con la dirección del cliente y el SKU.
 - Cobro manual: transferencia o contra entrega.
 
-El IBAN se cambia en `src/domain/shared/brand.ts` (o en `/setup`).
+El IBAN, el titular, los métodos de pago activos (transferencia y/o contra entrega, al menos uno), la moneda y el envío se eligen en `/setup`. El IBAN se valida con el checksum mod-97.
 
-El envío son 4,90 €, y gratis desde 50 €. Esos números están en `src/domain/pricing/pricing.ts` y en `supabase/schema.sql`: si cambias uno, cambia el otro.
+Por defecto el envío son 4,90 € y es gratis desde 50 €. Son la única fuente: `src/domain/pricing/pricing.ts` lee de la configuración instalada y, con Supabase, `place_order` lee de `shop_settings`; el asistente escribe los mismos valores en los dos sitios.
 
 ## Estructura
 
@@ -100,6 +146,7 @@ Arquitectura hexagonal con módulos pequeños, divididos por concepto:
 - `src/infrastructure/` — adaptadores de salida: demo en localStorage, Supabase, persistencia de la cesta y de la instalación.
 - `src/ui/` — adaptadores de entrada: páginas (incluido el asistente de `/setup`), layouts, componentes y estilos.
 - `src/app/` — arranque y rutas públicas/privadas con carga por chunk.
+- `worker/` — el Worker de Cloudflare: API de instalación sobre KV, límite de intentos y cabeceras de seguridad. Son funciones puras que se prueban con un KV falso.
 - `tests/` — todas las pruebas.
 
 El plan de lo que falta está en `ROADMAP.md`.

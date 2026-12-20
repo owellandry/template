@@ -740,6 +740,32 @@ textarea { min-height: 110px; resize: vertical; }
   flex-wrap: wrap;
 }
 
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.setup-toggle {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  cursor: pointer;
+}
+.setup-toggle.on { border-color: var(--ink); background: var(--gray); }
+.setup-toggle input { width: auto; margin-top: 4px; }
+.setup-toggle small { display: block; color: var(--soft); }
+.setup-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.88rem; }
+.setup-checks li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.setup-checks .ok { color: #2f6b3a; }
+.setup-checks .bad { color: var(--danger); }
+.setup-result { display: grid; gap: 10px; }
+
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* ============================================================

@@ -2,7 +2,7 @@ import type { ShopBackend } from "@/application/ports/shop-backend";
 import { createDemoAuth } from "./demo-auth";
 import { createDemoOrderRepository } from "./demo-order-repository";
 import { createDemoProductRepository } from "./demo-product-repository";
-import { createDemoStore, openStorage } from "./demo-store";
+import { createDemoStore, currentSeed, openStorage } from "./demo-store";
 import { createDemoSupplierRepository } from "./demo-supplier-repository";
 import { freshDb } from "./seed";
 
@@ -15,7 +15,7 @@ export function createDemoBackend(): ShopBackend {
     orders: createDemoOrderRepository(store),
     auth: createDemoAuth(openStorage()),
     async resetDemo() {
-      store.write(freshDb());
+      store.write(freshDb(currentSeed()));
     },
   };
 }
