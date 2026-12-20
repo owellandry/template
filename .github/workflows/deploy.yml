@@ -1,0 +1,61 @@
+name: Deploy
+
+# Despliegue manual: no corre en cada push. Lanzalo desde Actions → Deploy → Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Destino"
+        type: choice
+        options: [staging, production, preview]
+        default: staging
+      features:
+        description: "CASA_LOTE_FEATURES (payments,emails,queue,images,sentry), vacío = ninguna"
+        type: string
+        default: ""
+
+concurrency:
+  group: deploy-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Crea los entornos "staging" y "production" en Settings → Environments para pedir aprobación.
+    environment: ${{ inputs.target == 'production' && 'production' || 'staging' }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Variables de build de Vite: la clave anon es pública por diseño.
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      # Variables que lee cloudflare.config.ts.
+      CASA_LOTE_DOMAIN: ${{ vars.CASA_LOTE_DOMAIN }}
+      CASA_LOTE_PUBLIC_URL: ${{ vars.CASA_LOTE_PUBLIC_URL }}
+      CASA_LOTE_MAIL_FROM: ${{ vars.CASA_LOTE_MAIL_FROM }}
+      CASA_LOTE_ANALYTICS_TOKEN: ${{ vars.CASA_LOTE_ANALYTICS_TOKEN }}
+      CASA_LOTE_FEATURES: ${{ inputs.features }}
+      APP_VERSION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run test
+      - name: Build
+        run: bunx vite build --mode ${{ inputs.target == 'production' && 'production' || 'staging' }}
+      - name: Deploy staging
+        if: inputs.target == 'staging'
+        run: bunx cf deploy --prebuilt --mode staging
+      - name: Deploy production
+        if: inputs.target == 'production'
+        run: bunx cf deploy --prebuilt --mode production
+      - name: Deploy preview
+        if: inputs.target == 'preview'
+        run: bunx cf previews deploy --mode staging
