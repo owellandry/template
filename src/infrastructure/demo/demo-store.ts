@@ -1,5 +1,12 @@
+import type { SeedMode } from "@/domain/setup/setup-config";
 import { DEMO_VERSION, freshDb, type DemoDb } from "./seed";
 import { DEMO_DB_KEY } from "@/infrastructure/storage-keys";
+import { readSetup } from "@/infrastructure/setup/setup-store";
+
+/** Semilla elegida en /setup: piezas de ejemplo o tienda vacía. */
+export function currentSeed(): SeedMode {
+  return readSetup()?.data.seed ?? "ejemplo";
+}
 
 export type DemoStore = {
   read: () => DemoDb;
@@ -7,7 +14,7 @@ export type DemoStore = {
 };
 
 function memoryStore(): DemoStore {
-  let db = freshDb();
+  let db = freshDb(currentSeed());
   return {
     read: () => db,
     write: (next: DemoDb) => {
@@ -34,7 +41,7 @@ function browserStore(): DemoStore | null {
     read(): DemoDb {
       const raw = storage.getItem(DEMO_DB_KEY);
       if (!raw) {
-        const fresh = freshDb();
+        const fresh = freshDb(currentSeed());
         storage.setItem(DEMO_DB_KEY, JSON.stringify(fresh));
         return fresh;
       }
@@ -45,13 +52,13 @@ function browserStore(): DemoStore | null {
           !Array.isArray(parsed.products) ||
           !Array.isArray(parsed.orders)
         ) {
-          const fresh = freshDb();
+          const fresh = freshDb(currentSeed());
           storage.setItem(DEMO_DB_KEY, JSON.stringify(fresh));
           return fresh;
         }
         return parsed;
       } catch {
-        const fresh = freshDb();
+        const fresh = freshDb(currentSeed());
         storage.setItem(DEMO_DB_KEY, JSON.stringify(fresh));
         return fresh;
       }

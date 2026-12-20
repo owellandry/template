@@ -1,5 +1,7 @@
 import type { OrderRepository } from "@/application/ports/order-repository";
 import { assertBuyer } from "@/domain/checkout/checkout";
+import { enabledPaymentMethods } from "@/domain/checkout/payment-methods";
+import { payments } from "@/domain/shared/shop";
 import type { Order, PublicOrder } from "@/domain/order/order";
 import { quote } from "@/domain/pricing/pricing";
 import type { DemoStore } from "./demo-store";
@@ -34,6 +36,9 @@ export function createDemoOrderRepository(store: DemoStore): OrderRepository {
     },
     async place(input) {
       const buyer = assertBuyer(input);
+      if (!enabledPaymentMethods(payments).includes(buyer.paymentMethod)) {
+        throw new Error("Ese método de pago no está disponible en esta tienda.");
+      }
       const db = store.read();
       const priced = quote(db.products, buyer.items);
       const order: Order = {

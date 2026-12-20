@@ -2,6 +2,7 @@ import { quote } from "@/domain/pricing/pricing";
 import type { PaymentMethod } from "@/domain/checkout/checkout";
 import type { Order, OrderStatus } from "@/domain/order/order";
 import type { Product } from "@/domain/product/product";
+import type { SeedMode } from "@/domain/setup/setup-config";
 import type { Supplier } from "@/domain/supplier/supplier";
 
 export const DEMO_VERSION = 1;
@@ -345,7 +346,10 @@ export type DemoDb = {
   orders: Order[];
 };
 
-export function freshDb(): DemoDb {
+export function freshDb(seed: SeedMode = "ejemplo"): DemoDb {
+  if (seed === "vacia") {
+    return { version: DEMO_VERSION, products: [], suppliers: [], orders: [] };
+  }
   return {
     version: DEMO_VERSION,
     products: structuredClone(seedProducts),

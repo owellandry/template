@@ -35,17 +35,17 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 
 ## Fase 1 · Instalación de verdad
 
-- [ ] **Persistir la instalación en el servidor** (KV o D1 en Cloudflare) en vez de solo localStorage. Hoy la instalación vive por navegador, no por despliegue · L · crítico
-- [ ] **Bloqueo real de `/setup`**: validar en el Worker, no solo en el cliente · M · crítico
-- [ ] **Token de instalación**: que cualquiera no pueda reclamar un despliegue vacío · S · crítico
-- [ ] **Crear la cuenta admin desde el wizard** (Supabase Auth + `profiles.role = 'admin'`), con clave elegida por el usuario · M · crítico
-- [ ] **Probar la conexión** en el paso de datos: URL, clave, tablas existentes y RPC disponibles · M · alto
-- [ ] **Ejecutar el esquema desde el wizard** (o detectar que falta y enlazar a `supabase/schema.sql`) · L · alto
-- [ ] **Configurar envío y moneda** en el setup y dejar de duplicar constantes entre `pricing.ts` y `schema.sql` · M · alto
-- [ ] **Configurar métodos de pago** (transferencia sí/no, contra entrega sí/no, IBAN validado) · S · alto
-- [ ] **Semilla opcional**: cargar los datos de ejemplo o arrancar la tienda vacía · S · medio
-- [ ] **Borrador de instalación**: poder salir y retomarla · S · medio
-- [ ] **Migraciones de setup**: versionar la configuración y actualizarla al subir de versión · M · alto
+- [x] **Persistir la instalación en el servidor** (KV en Cloudflare) en vez de solo localStorage. `GET/POST /api/setup`; localStorage queda solo como plan B en desarrollo o sin Worker · L · crítico
+- [x] **Bloqueo real de `/setup`**: el Worker responde 409 si ya hay instalación y valida la configuración · M · crítico
+- [x] **Token de instalación**: secreto `SETUP_TOKEN`, comparado en tiempo constante, pedido en el primer paso · S · crítico
+- [x] **Crear la cuenta admin desde el wizard** (Supabase Auth + RPC `claim_first_admin`, solo mientras no haya admin), con clave elegida por el usuario · M · crítico
+- [x] **Probar la conexión** en el paso de datos: URL, clave, tablas existentes y RPC disponibles · M · alto
+- [ ] **Ejecutar el esquema desde el wizard** (hoy solo lo detecta y explica que hay que ejecutar `supabase/schema.sql`; ejecutarlo exigiría una clave de servicio o un token de gestión) · L · alto
+- [x] **Configurar envío y moneda** en el setup, con una sola fuente: `pricing.ts` lee de la configuración y `place_order` de `shop_settings` · M · alto
+- [x] **Configurar métodos de pago** (transferencia sí/no, contra entrega sí/no, IBAN validado con mod-97) · S · alto
+- [x] **Semilla opcional** en modo demo: cargar los datos de ejemplo o arrancar la tienda vacía · S · medio
+- [x] **Borrador de instalación**: poder salir y retomarla (localStorage, sin token ni claves) · S · medio
+- [x] **Migraciones de setup**: campo `version` y `migrateSetup` en el dominio (v1 → v2) · M · alto
 - [ ] **Reconfigurar / reparar** desde Ajustes (con protección), para no quedarse bloqueado en producción · M · alto
 
 ## Fase 2 · Tienda
@@ -92,12 +92,12 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 
 ## Fase 4 · Plataforma Cloudflare
 
-- [ ] **API en el Worker**: setup, secretos, webhooks de pago, envío de emails · L · crítico
-- [ ] **KV o D1** para la configuración del despliegue · M · crítico
+- [ ] **API en el Worker**: setup y secretos hechos; faltan webhooks de pago y envío de emails · L · crítico
+- [x] **KV o D1** para la configuración del despliegue (KV) · M · crítico
 - [ ] **R2** para imágenes de producto · M · alto
 - [ ] **Queues / Cron** para emails, recordatorios y limpieza · M · medio
-- [ ] **Rate limiting** (sobre todo en `lookup_order`) · S · alto
-- [ ] **Cabeceras de seguridad y CSP** en el Worker · S · alto
+- [x] **Rate limiting**: en memoria por IP en el Worker (setup) y límite de intentos en `lookup_order` · S · alto
+- [x] **Cabeceras de seguridad y CSP** en el Worker y en `public/_headers` · S · alto
 - [ ] **Dominio propio, staging y producción** con despliegues de vista previa · M · alto
 - [ ] **Analítica** privada (Cloudflare Web Analytics o Umami) · S · medio
 - [ ] **Monitorización de errores** (Sentry) y de disponibilidad · S · alto
@@ -117,9 +117,9 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 
 | # | Tarea | Fase | Esfuerzo |
 |---|-------|------|----------|
-| 1 | Instalación persistida en servidor (KV/D1) | 1 | L |
-| 2 | Bloqueo real de `/setup` + token de instalación | 1 | M |
-| 3 | Crear admin desde el wizard | 1 | M |
+| 1 | ~~Instalación persistida en servidor (KV/D1)~~ | 1 | L |
+| 2 | ~~Bloqueo real de `/setup` + token de instalación~~ | 1 | M |
+| 3 | ~~Crear admin desde el wizard~~ | 1 | M |
 | 4 | Stock real al crear pedido | 2 | L |
 | 5 | Lint + CI | 0 | S |
 | 6 | Backups de Supabase | 4 | S |
@@ -127,10 +127,10 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 | 8 | Páginas legales | 2 | M |
 | 9 | Emails transaccionales | 2 | L |
 | 10 | Pasarela de pago | 2 | L |
-| 11 | Probar conexión en setup | 1 | M |
-| 12 | Envío/moneda configurables y fuente única | 1 | M |
+| 11 | ~~Probar conexión en setup~~ | 1 | M |
+| 12 | ~~Envío/moneda configurables y fuente única~~ | 1 | M |
 | 13 | Tests de adaptadores y E2E | 0 | L |
-| 14 | CSP y cabeceras de seguridad | 4 | S |
+| 14 | ~~CSP y cabeceras de seguridad~~ | 4 | S |
 | 15 | Reconfigurar/reparar desde Ajustes | 1 | M |
 | 16 | Pedidos: filtros, historial y export | 3 | M |
 | 17 | Albarán/factura imprimible | 3 | L |
@@ -140,13 +140,18 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 
 ## Deuda técnica detectada
 
-- `supabase/schema.sql` comenta `src/lib/pricing.ts`, ruta antigua tras el refactor.
-- Los precios de envío están duplicados en `pricing.ts` y en la función SQL: deben salir de una sola configuración.
-- `lookup_order` no tiene rate limiting: permite probar combinaciones de número + correo.
-- El `setup` vive en localStorage: limpiar el navegador "desinstala" la tienda.
-- El worker no tiene cabeceras de seguridad ni CSP.
+- ~~`supabase/schema.sql` comenta `src/lib/pricing.ts`, ruta antigua tras el refactor.~~
+- ~~Los precios de envío están duplicados en `pricing.ts` y en la función SQL.~~
+- ~~`lookup_order` no tiene rate limiting.~~ Ahora limita los fallos por IP y por número de pedido; la IP sale de una cabecera falseable, así que falta un límite global en el borde.
+- ~~El `setup` vive en localStorage: limpiar el navegador "desinstala" la tienda.~~
+- ~~El worker no tiene cabeceras de seguridad ni CSP.~~
 - No hay error boundary: un error de render deja la pantalla en blanco.
-- La cuenta admin solo se crea a mano en Supabase.
+- ~~La cuenta admin solo se crea a mano en Supabase.~~
+- Quien ya tenía una instalación en localStorage (v1) y despliega con Worker tiene que reinstalar: la del navegador no se sube al servidor.
+- El rate limit del Worker es en memoria (por isolate), no global: usar el binding de rate limit de Cloudflare si hace falta.
+- `claim_first_admin` deja una ventana entre ejecutar el esquema e instalar: hasta que hay un admin, cualquier usuario registrado puede reclamarlo.
+- KV no tiene escritura condicional: dos instalaciones simultáneas podrían pisarse (el token lo hace improbable).
+- Los ajustes de envío, moneda y pago no se pueden editar tras instalar (falta la pantalla en Ajustes).
 
 ## Decisiones pendientes
 

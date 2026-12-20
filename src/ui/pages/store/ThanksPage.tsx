@@ -78,7 +78,7 @@ export function ThanksPage() {
             <br />
             Importe: {euros(order.totalCents)}
           </p>
-          <p className="muted">El taller no recibe el pedido hasta que este pago entra. Cambia el IBAN en src/domain/shared/brand.ts.</p>
+          <p className="muted">El taller no recibe el pedido hasta que este pago entra.</p>
         </div>
       ) : (
         <div className="note-card">

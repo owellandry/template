@@ -76,7 +76,7 @@ export function SettingsPage() {
           </li>
           <li>En el panel de Cloudflare, si construyes allí, pon las mismas variables como variables de build.</li>
         </ol>
-        <p className="muted">El worker solo responde a /api/health. La tienda y el panel son la página estática. Los pedidos viven en Supabase.</p>
+        <p className="muted">El worker atiende /api/health y /api/setup (la instalación vive en su KV, protegida con SETUP_TOKEN). La tienda y el panel son la página estática. Los pedidos viven en Supabase.</p>
       </section>
 
       <section className="note-card">
@@ -88,7 +88,7 @@ export function SettingsPage() {
           <br />
           Correo: {brand.supportEmail}
         </p>
-        <p className="muted">Cámbialo en src/domain/shared/brand.ts. No hay pasarela de tarjeta: el pedido queda en «nuevo» hasta que marcas el pago.</p>
+        <p className="muted">Se configura en la instalación (/setup). No hay pasarela de tarjeta: el pedido queda en «nuevo» hasta que marcas el pago.</p>
       </section>
 
       {mode === "demo" ? (
