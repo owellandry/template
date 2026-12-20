@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { brand } from "@/domain/shared/brand";
 import { useShop } from "@/application/shop/shop-context";
 import { useTitle } from "@/ui/hooks/use-title";
+import { ShippingSettings } from "./ShippingSettings";
 
 export function SettingsPage() {
   useTitle("Ajustes");
@@ -88,8 +89,10 @@ export function SettingsPage() {
           <br />
           Correo: {brand.supportEmail}
         </p>
-        <p className="muted">Se configura en la instalación (/setup). No hay pasarela de tarjeta: el pedido queda en «nuevo» hasta que marcas el pago.</p>
+        <p className="muted">Se configura en la instalación (/setup). Con transferencia o contra entrega el pedido queda en «nuevo» hasta que marcas el pago. El pago con tarjeta (Stripe) lo marca solo el webhook del Worker.</p>
       </section>
+
+      <ShippingSettings />
 
       {mode === "demo" ? (
         <section className="note-card">
