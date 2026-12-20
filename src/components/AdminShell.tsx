@@ -1,0 +1,44 @@
+import { Link, NavLink, Outlet } from "react-router-dom";
+import { brand } from "@/lib/brand";
+import { useShop } from "@/lib/shop";
+
+const links = [
+  ["/admin", "Resumen"],
+  ["/admin/pedidos", "Pedidos"],
+  ["/admin/productos", "Piezas"],
+  ["/admin/proveedores", "Proveedores"],
+  ["/admin/ajustes", "Ajustes"],
+];
+
+export function AdminShell() {
+  const { email, orders, signOut } = useShop();
+  const pending = orders.filter((order) => order.status === "nuevo" || order.status === "pagado").length;
+
+  return (
+    <div className="backoffice">
+      <aside className="rail">
+        <Link className="brand rail-brand" to="/admin">
+          {brand.name}
+        </Link>
+        <p className="rail-kicker">Panel</p>
+        <nav>
+          {links.map(([path, label]) => (
+            <NavLink key={path} to={path} end={path === "/admin"}>
+              {label}
+              {path === "pedidos" && pending > 0 ? <em>{pending}</em> : null}
+            </NavLink>
+          ))}
+          <Link to="/">Ver la tienda</Link>
+        </nav>
+        <button className="btn tiny light" type="button" onClick={() => void signOut()}>
+          Salir{email ? ` · ${email}` : ""}
+        </button>
+      </aside>
+      <div className="admin-main">
+        <div className="admin-wrap">
+          <Outlet />
+        </div>
+      </div>
+    </div>
+  );
+}
