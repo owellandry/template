@@ -1,0 +1,10 @@
+# Instala los hooks a mano con `bunx lefthook install`.
+pre-commit:
+  parallel: true
+  commands:
+    lint:
+      glob: "*.{ts,tsx,json}"
+      run: bun run lint
+    test:
+      glob: "*.{ts,tsx}"
+      run: bun run test
