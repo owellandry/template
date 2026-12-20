@@ -147,11 +147,24 @@ El Worker organiza la API en módulos con un router pequeño (`worker/router.ts`
 
 ## Qué incluye la tienda
 
-- Escaparate: portada, catálogo con filtros, ficha de cada pieza, cesta y pago.
+- Escaparate: portada, catálogo con búsqueda (sin tildes ni mayúsculas), orden, rango de precio y paginación guardados en la URL, ficha de cada pieza con galería y variantes, relacionados, vistos hace poco, favoritos (`/favoritos`, en localStorage), cesta y pago.
+- Stock real: cada pedido descuenta unidades (con bloqueo de fila en `place_order`), no se vende más de lo que hay y cancelar devuelve el stock.
+- Variantes (talla, color) con precio y stock propios; varias fotos por pieza, con subida a Supabase Storage (bucket `product-images`) o, en demo, como data URL (máximo 200 KB).
+- Cupones (porcentaje o importe fijo, compra mínima, caducidad, usos máximos) desde el panel (`/admin/cupones`).
+- Envío por zona (península, Baleares, Canarias, Ceuta y Melilla, y países concretos) y recogida en tienda, configurables en Ajustes del panel.
+- Devoluciones: el cliente las pide desde el seguimiento (con motivo) y el admin las acepta o rechaza en el pedido.
 - Seguimiento de pedido por número y correo.
-- Panel: cola de pedidos, ficha de cada pieza con coste y margen, proveedores, ajustes e instalación.
+- Panel: cola de pedidos, ficha de cada pieza con coste, margen, stock, variantes y fotos, cupones, proveedores, ajustes e instalación.
 - Un texto por taller, listo para copiar, con la dirección del cliente y el SKU.
-- Cobro manual: transferencia o contra entrega.
+- Cobro: transferencia o contra entrega, y tarjeta con Stripe (opcional, desactivada por defecto).
+
+### Pago con tarjeta (Stripe)
+
+Es opcional y viene apagado. Para encenderlo hacen falta tres cosas: ejecutar el `supabase/schema.sql` actualizado, que el Worker tenga las claves de Stripe y marcar «Ofrecer pago con tarjeta» en Ajustes. Sin las claves del Worker la opción no aparece en la tienda. La tienda crea el pedido y llama al Worker (`POST /api/payments/checkout-session`); el webhook de Stripe marca el pedido como pagado. El contrato exacto (petición, respuesta, eventos y cómo marcar el pedido) está en `docs/contracts/payments.md`. **El endpoint y el webhook del Worker todavía no están implementados.**
+
+### Cambios de esquema de la Fase 2
+
+Si ya tenías Supabase instalado, vuelve a ejecutar `supabase/schema.sql` (es idempotente): añade stock, variantes, fotos, cupones, devoluciones, envío por zona, el bucket de fotos y sustituye `place_order`. En modo demo, los datos del navegador se migran solos (base v1 → v2) sin perder pedidos.
 
 El IBAN, el titular, los métodos de pago activos (transferencia y/o contra entrega, al menos uno), la moneda y el envío se eligen en `/setup`. El IBAN se valida con el checksum mod-97.
 
@@ -171,12 +184,13 @@ Por defecto el envío son 4,90 € y es gratis desde 50 €. Son la única fuent
 
 Arquitectura hexagonal con módulos pequeños, divididos por concepto:
 
-- `src/domain/` — el núcleo: tipos y reglas puras (producto, proveedor, pedido, cesta, pago, precios, instalación). No importa React ni infraestructura.
+- `src/domain/` — el núcleo: tipos y reglas puras (producto y stock, proveedor, pedido y devoluciones, cesta, cupones, envío por zona, búsqueda, pago, precios, instalación). No importa React ni infraestructura.
 - `src/application/` — puertos (interfaces de repositorios y autenticación) y el estado de la tienda (`ShopProvider`).
 - `src/infrastructure/` — adaptadores de salida: demo en localStorage, Supabase, persistencia de la cesta y de la instalación.
 - `src/ui/` — adaptadores de entrada: páginas (incluido el asistente de `/setup`), layouts, componentes y estilos.
 - `src/app/` — arranque y rutas públicas/privadas con carga por chunk.
 - `worker/` — el Worker de Cloudflare: API de instalación sobre KV, límite de intentos y cabeceras de seguridad. Son funciones puras que se prueban con un KV falso.
 - `tests/` — todas las pruebas.
+- `docs/contracts/` — contratos entre la tienda y el Worker (pagos).
 
 El plan de lo que falta está en `ROADMAP.md`.

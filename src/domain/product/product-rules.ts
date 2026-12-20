@@ -1,13 +1,62 @@
-import type { Product, ProductInput } from "./product";
+import type { Product, ProductInput, ProductVariant, VariantInput } from "./product";
 import { motifs } from "./product";
+import { MAX_IMAGES } from "@/domain/image/image";
+import { variantLabel } from "./stock";
 import type { Supplier } from "@/domain/supplier/supplier";
 import { safeImage, uniqueSlug } from "@/domain/shared/text";
+
+export type NormalizedVariant = Omit<ProductVariant, "id"> & { id?: string };
+
+const MAX_VARIANTS = 30;
+const MAX_STOCK = 100_000;
+
+export function normalizeStock(value: number | null | undefined, what: string): number | null {
+  if (value === null || value === undefined) return null;
+  if (!Number.isInteger(value) || value < 0 || value > MAX_STOCK) {
+    throw new Error(`${what} tiene que ser un número entero, de 0 a ${MAX_STOCK}.`);
+  }
+  return value;
+}
+
+export function normalizeVariants(
+  variants: VariantInput[],
+  baseSku: string,
+): NormalizedVariant[] {
+  if (variants.length > MAX_VARIANTS) throw new Error(`Hay demasiadas variantes (máximo ${MAX_VARIANTS}).`);
+  const seen = new Set<string>();
+  return variants.map((variant, index) => {
+    const size = variant.size.trim();
+    const color = variant.color.trim();
+    if (!size && !color) throw new Error(`La variante ${index + 1} necesita talla o color.`);
+    if (size.length > 20 || color.length > 30) throw new Error(`La talla o el color de la variante ${index + 1} es demasiado largo.`);
+    const label = variantLabel({ size, color }).toLowerCase();
+    if (seen.has(label)) throw new Error(`La variante «${variantLabel({ size, color })}» está repetida.`);
+    seen.add(label);
+    if (!Number.isInteger(variant.priceCents) || variant.priceCents <= 0 || variant.priceCents > 10_000_000) {
+      throw new Error(`El precio de la variante «${variantLabel({ size, color })}» tiene que ser mayor que cero.`);
+    }
+    if (!Number.isInteger(variant.costCents) || variant.costCents < 0 || variant.costCents > 10_000_000) {
+      throw new Error(`El coste de la variante «${variantLabel({ size, color })}» no es válido.`);
+    }
+    const sku = variant.supplierSku.trim() || `${baseSku}-${index + 1}`;
+    if (sku.length < 2 || sku.length > 40) throw new Error("El SKU de una variante no es válido.");
+    return {
+      id: variant.id,
+      size,
+      color,
+      supplierSku: sku,
+      costCents: variant.costCents,
+      priceCents: variant.priceCents,
+      stock: normalizeStock(variant.stock, `El stock de «${variantLabel({ size, color })}»`),
+    };
+  });
+}
 
 export function normalizeProduct(
   input: ProductInput,
   existing: Product[],
   suppliers: Supplier[],
-): Omit<Product, "createdAt"> {
+): Omit<Product, "createdAt" | "variants"> & { variants: NormalizedVariant[] } {
   const name = input.name.trim();
   if (name.length < 2 || name.length > 80) {
     throw new Error("El nombre tiene que tener entre 2 y 80 caracteres.");
@@ -43,10 +92,21 @@ export function normalizeProduct(
     throw new Error("El stock del taller no es válido.");
   }
 
-  const imageUrl = input.imageUrl.trim();
-  if (imageUrl && !safeImage(imageUrl)) {
-    throw new Error("La foto tiene que ser una URL http o https.");
-  }
+  const requested = input.images ?? (input.imageUrl.trim() ? [input.imageUrl] : []);
+  if (requested.length > MAX_IMAGES) throw new Error(`Máximo ${MAX_IMAGES} fotos por pieza.`);
+  const images = [...new Set(requested.map((entry) => entry.trim()))].map((entry) => {
+    const clean = safeImage(entry);
+    if (!clean) throw new Error("Las fotos tienen que ser una URL http o https, o una imagen subida.");
+    return clean;
+  });
+  const imageUrl = images[0] ?? "";
+  const variants = normalizeVariants(input.variants ?? [], supplierSku);
+  const stock = variants.length > 0 ? null : normalizeStock(input.stock, "El stock");
+  // Con variantes, el precio de la ficha es el de la más barata.
+  const cheapest = variants.reduce<(typeof variants)[number] | null>(
+    (best, variant) => (!best || variant.priceCents < best.priceCents ? variant : best),
+    null,
+  );
 
   const slug = uniqueSlug(input.slug?.trim() || name, existing, input.id);
   return {
@@ -57,11 +117,14 @@ export function normalizeProduct(
     description,
     category,
     imageUrl,
+    images,
     motif: input.motif,
     swatch: input.swatch.toLowerCase(),
     supplierSku,
-    costCents: input.costCents,
-    priceCents: input.priceCents,
+    costCents: cheapest ? cheapest.costCents : input.costCents,
+    priceCents: cheapest ? cheapest.priceCents : input.priceCents,
+    stock,
+    variants,
     leadDays: input.leadDays,
     supplierStock: input.supplierStock,
     active: input.active,

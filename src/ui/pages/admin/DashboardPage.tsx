@@ -43,9 +43,9 @@ function Queue({ title, hint, orders, cta }: { title: string; hint: string; orde
 export function DashboardPage() {
   useTitle("Resumen");
   const { orders } = useShop();
-  const alive = orders.filter((order) => order.status !== "cancelado");
+  const alive = orders.filter((order) => order.status !== "cancelado" && order.status !== "reembolsado");
   const revenue = alive.reduce((sum, order) => sum + order.totalCents, 0);
-  const margin = alive.reduce((sum, order) => sum + (order.subtotalCents - order.costCents), 0);
+  const margin = alive.reduce((sum, order) => sum + (order.subtotalCents - order.discountCents - order.costCents), 0);
   const toCharge = orders.filter((order) => order.status === "nuevo");
   const toSend = orders.filter((order) => order.status === "pagado");
 

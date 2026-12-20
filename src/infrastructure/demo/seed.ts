@@ -1,11 +1,13 @@
 import { quote } from "@/domain/pricing/pricing";
 import type { PaymentMethod } from "@/domain/checkout/checkout";
+import type { Coupon } from "@/domain/coupon/coupon";
 import type { Order, OrderStatus } from "@/domain/order/order";
+import { defaultShippingConfig, type ShippingConfig } from "@/domain/shipping/shipping";
 import type { Product } from "@/domain/product/product";
 import type { SeedMode } from "@/domain/setup/setup-config";
 import type { Supplier } from "@/domain/supplier/supplier";
 
-export const DEMO_VERSION = 1;
+export const DEMO_VERSION = 2;
 
 export const seedSuppliers: Supplier[] = [
   {
@@ -53,6 +55,7 @@ export const seedProducts: Product[] = [
     description: "Pantalla de barro claro y base baja. Da una luz de mesilla, cálida, no de oficina.",
     category: "Hogar",
     imageUrl: "",
+    images: [],
     motif: "lamp",
     swatch: "#e7d2c3",
     supplierSku: "BL-LAMP",
@@ -60,6 +63,8 @@ export const seedProducts: Product[] = [
     priceCents: 4200,
     leadDays: 4,
     supplierStock: "disponible",
+    stock: 6,
+    variants: [],
     active: true,
     featured: true,
     createdAt: "2026-11-03T09:00:00.000Z",
@@ -72,6 +77,7 @@ export const seedProducts: Product[] = [
     description: "Esmalte grueso y asa generosa. El taller dice que puede ir al lavavajillas.",
     category: "Cocina",
     imageUrl: "",
+    images: [],
     motif: "cup",
     swatch: "#c9d5c4",
     supplierSku: "BL-TAZA",
@@ -79,6 +85,8 @@ export const seedProducts: Product[] = [
     priceCents: 1800,
     leadDays: 4,
     supplierStock: "disponible",
+    stock: 12,
+    variants: [],
     active: true,
     featured: false,
     createdAt: "2026-11-04T09:00:00.000Z",
@@ -91,6 +99,7 @@ export const seedProducts: Product[] = [
     description: "Tapas rígidas forradas en lino crudo y 96 páginas en blanco.",
     category: "Papelería",
     imageUrl: "",
+    images: [],
     motif: "notebook",
     swatch: "#efe6d6",
     supplierSku: "OL-CUAD",
@@ -98,6 +107,8 @@ export const seedProducts: Product[] = [
     priceCents: 1400,
     leadDays: 5,
     supplierStock: "bajo",
+    stock: 3,
+    variants: [],
     active: true,
     featured: false,
     createdAt: "2026-11-05T09:00:00.000Z",
@@ -110,6 +121,7 @@ export const seedProducts: Product[] = [
     description: "Pastilla pequeña, hecha en frío y sin perfume añadido.",
     category: "Cuidado",
     imageUrl: "",
+    images: [],
     motif: "soap",
     swatch: "#d7e3df",
     supplierSku: "BM-JAB",
@@ -117,6 +129,8 @@ export const seedProducts: Product[] = [
     priceCents: 900,
     leadDays: 7,
     supplierStock: "disponible",
+    stock: 25,
+    variants: [],
     active: true,
     featured: false,
     createdAt: "2026-11-06T09:00:00.000Z",
@@ -129,6 +143,7 @@ export const seedProducts: Product[] = [
     description: "Asas largas, una costura vista y un bolsillo interior. Cabe un libro y el diario.",
     category: "Bolsos",
     imageUrl: "",
+    images: [],
     motif: "bag",
     swatch: "#e4d3c4",
     supplierSku: "OL-BOLSA",
@@ -136,6 +151,8 @@ export const seedProducts: Product[] = [
     priceCents: 3600,
     leadDays: 5,
     supplierStock: "disponible",
+    stock: 8,
+    variants: [],
     active: true,
     featured: true,
     createdAt: "2026-11-07T09:00:00.000Z",
@@ -148,6 +165,7 @@ export const seedProducts: Product[] = [
     description: "Vaso de vidrio ámbar, mecha de algodón y unas cuarenta horas de llama.",
     category: "Hogar",
     imageUrl: "",
+    images: [],
     motif: "candle",
     swatch: "#f0e2c8",
     supplierSku: "BM-VELA",
@@ -155,6 +173,8 @@ export const seedProducts: Product[] = [
     priceCents: 1600,
     leadDays: 7,
     supplierStock: "disponible",
+    stock: 10,
+    variants: [],
     active: true,
     featured: false,
     createdAt: "2026-11-08T09:00:00.000Z",
@@ -167,6 +187,7 @@ export const seedProducts: Product[] = [
     description: "Aro pequeño con cierre de presión. Hechos a mano, así que cada par varía un poco.",
     category: "Joyería",
     imageUrl: "",
+    images: [],
     motif: "earring",
     swatch: "#eadfdf",
     supplierSku: "BL-PEND",
@@ -174,6 +195,27 @@ export const seedProducts: Product[] = [
     priceCents: 2800,
     leadDays: 4,
     supplierStock: "bajo",
+    stock: null,
+    variants: [
+      {
+        id: "20000000-0000-4000-8000-000000000071",
+        size: "Pequeño",
+        color: "Latón",
+        supplierSku: "BL-PEND-P",
+        costCents: 900,
+        priceCents: 2800,
+        stock: 5,
+      },
+      {
+        id: "20000000-0000-4000-8000-000000000072",
+        size: "Grande",
+        color: "Latón",
+        supplierSku: "BL-PEND-G",
+        costCents: 1100,
+        priceCents: 3200,
+        stock: 2,
+      },
+    ],
     active: true,
     featured: true,
     createdAt: "2026-11-09T09:00:00.000Z",
@@ -186,6 +228,7 @@ export const seedProducts: Product[] = [
     description: "Cuadros suaves, tamaño butaca. Pesa, abriga y no parece de catálogo.",
     category: "Textil",
     imageUrl: "",
+    images: [],
     motif: "blanket",
     swatch: "#d9cfc4",
     supplierSku: "OL-MANTA",
@@ -193,6 +236,8 @@ export const seedProducts: Product[] = [
     priceCents: 6800,
     leadDays: 5,
     supplierStock: "disponible",
+    stock: 4,
+    variants: [],
     active: true,
     featured: true,
     createdAt: "2026-11-10T09:00:00.000Z",
@@ -302,6 +347,8 @@ export function buildSeedOrders(): Order[] {
     const priced = quote(
       seedProducts,
       sample.items.map((item) => ({ productId: item.productId, qty: item.qty })),
+      undefined,
+      { checkStock: false },
     );
     return {
       id: sample.id,
@@ -316,6 +363,12 @@ export function buildSeedOrders(): Order[] {
       country: sample.country,
       notes: sample.notes,
       paymentMethod: sample.paymentMethod,
+      paymentRef: "",
+      shippingMethod: "envio",
+      shippingZone: "peninsula",
+      couponCode: "",
+      discountCents: priced.discountCents,
+      returnRequest: null,
       supplierRef: sample.supplierRef,
       createdAt: sample.createdAt,
       subtotalCents: priced.subtotalCents,
@@ -327,6 +380,8 @@ export function buildSeedOrders(): Order[] {
         return {
           id: source?.itemId ?? line.product.id,
           productId: line.product.id,
+          variantId: null,
+          variantLabel: "",
           supplierId: line.product.supplierId,
           name: line.product.name,
           supplierSku: line.product.supplierSku,
@@ -339,21 +394,56 @@ export function buildSeedOrders(): Order[] {
   });
 }
 
+export type DemoSettings = {
+  shipping: ShippingConfig;
+  cardEnabled: boolean;
+};
+
 export type DemoDb = {
   version: number;
   products: Product[];
   suppliers: Supplier[];
   orders: Order[];
+  coupons: Coupon[];
+  settings: DemoSettings;
 };
+
+export const seedCoupons: Coupon[] = [
+  {
+    id: "30000000-0000-4000-8000-000000000001",
+    code: "BIENVENIDA10",
+    kind: "percent",
+    value: 10,
+    minSubtotalCents: 2000,
+    expiresAt: null,
+    maxUses: null,
+    usedCount: 0,
+    active: true,
+    createdAt: "2026-11-02T09:00:00.000Z",
+  },
+];
+
+export function defaultDemoSettings(): DemoSettings {
+  return { shipping: defaultShippingConfig(), cardEnabled: false };
+}
 
 export function freshDb(seed: SeedMode = "ejemplo"): DemoDb {
   if (seed === "vacia") {
-    return { version: DEMO_VERSION, products: [], suppliers: [], orders: [] };
+    return {
+      version: DEMO_VERSION,
+      products: [],
+      suppliers: [],
+      orders: [],
+      coupons: [],
+      settings: defaultDemoSettings(),
+    };
   }
   return {
     version: DEMO_VERSION,
     products: structuredClone(seedProducts),
     suppliers: structuredClone(seedSuppliers),
     orders: buildSeedOrders(),
+    coupons: structuredClone(seedCoupons),
+    settings: defaultDemoSettings(),
   };
 }

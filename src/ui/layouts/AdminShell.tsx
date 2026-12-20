@@ -8,6 +8,7 @@ const links = [
   ["/admin/pedidos", "Pedidos"],
   ["/admin/productos", "Piezas"],
   ["/admin/proveedores", "Proveedores"],
+  ["/admin/cupones", "Cupones"],
   ["/admin/ajustes", "Ajustes"],
 ];
 
