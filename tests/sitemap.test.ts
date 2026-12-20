@@ -28,3 +28,12 @@ describe("sitemap", () => {
     assert.match(bad, /&amp;/);
   });
 });
+
+describe("robots", () => {
+  it("lista las rutas bloqueadas y un Sitemap absoluto", async () => {
+    const { buildRobots } = await import("@/domain/seo/sitemap");
+    const text = buildRobots("https://tienda.example/");
+    assert.match(text, /Disallow: \/admin\nDisallow: \/setup\nDisallow: \/api\//);
+    assert.match(text, /Sitemap: https:\/\/tienda\.example\/sitemap\.xml\n$/);
+  });
+});

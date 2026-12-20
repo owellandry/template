@@ -11,7 +11,7 @@ import { createRouter, dispatch, type AppDeps, type Handler, type Route } from "
 import { withApiSecurity } from "./security";
 import { handleSetup } from "./setup-api";
 import { fail } from "./http";
-import { sitemapEndpoint } from "./sitemap-api";
+import { robotsEndpoint, sitemapEndpoint } from "./sitemap-api";
 
 export type { Env } from "./env";
 
@@ -44,6 +44,7 @@ export const routes: Route[] = [
   { method: "POST", path: "/api/images", handler: uploadImage, limit: "images" },
   { method: "GET", path: "/images/*", handler: serveImage },
   { method: "GET", path: "/sitemap.xml", handler: sitemapEndpoint },
+  { method: "GET", path: "/robots.txt", handler: robotsEndpoint },
 ];
 
 const router = createRouter(routes);

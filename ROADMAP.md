@@ -62,7 +62,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Devoluciones y reembolsos** · M · medio · *el reembolso del dinero se hace fuera de la app; aquí se registra y se marca el pedido*
 - [x] **Páginas legales**: términos, privacidad, cookies, aviso legal, devoluciones _(plantillas en `/legal/:slug` con los datos de la marca; las debe revisar un profesional)_ · M · crítico
 - [x] **Consentimiento de cookies** (si se añade analítica): banner y `hasConsent('analytics')` · S · alto
-- [ ] **SEO**: metadatos por ruta, Open Graph, `sitemap.xml`, `robots.txt`, JSON-LD de producto _(hecho salvo servir `/sitemap.xml` desde el Worker: ver `docs/contracts/sitemap.md`)_ · M · alto
+- [x] **SEO**: metadatos por ruta, Open Graph, `sitemap.xml`, `robots.txt`, JSON-LD de producto _(un solo generador en `src/domain/seo`, servido por el Worker; ver `docs/contracts/sitemap.md`)_ · M · alto
 - [x] **Búsqueda y filtros**: mejor búsqueda, orden, rango de precio, paginación · M · medio
 - [x] **Relacionados y vistos hace poco** · S · medio
 - [x] **Favoritos / lista de deseos** · M · bajo · *en localStorage; falta enlazar `/favoritos` desde la cabecera (StoreShell)*
