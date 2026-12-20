@@ -3,3 +3,21 @@
 # Genera uno largo y aleatorio, por ejemplo: openssl rand -hex 32
 # Si lo dejas vacío en desarrollo, el asistente no pide token.
 SETUP_TOKEN=cambia-esto-por-un-valor-largo-y-aleatorio
+
+# --- Funciones opcionales (sin ellas, quedan desactivadas) ---
+# Supabase desde el Worker (si no, se usa la conexión elegida en /setup).
+# SUPABASE_URL=https://TU_PROYECTO.supabase.co
+# SUPABASE_ANON_KEY=tu_clave_anon
+# Secreto: solo del Worker. Nunca en .env ni con prefijo VITE_.
+# SUPABASE_SERVICE_ROLE_KEY=
+# Pagos con tarjeta (docs/contracts/payments.md). Claves de prueba en desarrollo.
+# STRIPE_SECRET_KEY=sk_test_...
+# STRIPE_WEBHOOK_SECRET=whsec_...
+# Emails (docs/contracts/emails.md). Sin RESEND_API_KEY se escriben en la consola.
+# RESEND_API_KEY=re_...
+# MAIL_FROM=Mi Tienda <pedidos@tu-dominio.com>
+# EMAIL_WEBHOOK_SECRET=
+# Monitorización y analítica.
+# SENTRY_DSN=https://clave@o0.ingest.sentry.io/0
+# CF_ANALYTICS_TOKEN=
+# PUBLIC_URL=http://localhost:5173
