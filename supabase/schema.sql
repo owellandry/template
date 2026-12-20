@@ -145,6 +145,214 @@ create index if not exists orders_created_idx on public.orders (created_at desc)
 create index if not exists orders_status_idx on public.orders (status);
 create index if not exists order_items_order_idx on public.order_items (order_id);
 
+-- ===== Fase 2 · tienda: stock, variantes, fotos, cupones, envío por zona, devoluciones =====
+-- Todo es idempotente: se puede volver a ejecutar sin perder datos.
+
+alter table public.products add column if not exists images text[] not null default '{}';
+alter table public.products add column if not exists stock integer;
+alter table public.products drop constraint if exists products_stock_nonneg;
+alter table public.products add constraint products_stock_nonneg check (stock is null or stock between 0 and 100000);
+alter table public.products drop constraint if exists products_images_max;
+alter table public.products add constraint products_images_max check (cardinality(images) <= 8);
+
+-- Variantes (talla, color) con precio y stock propios. stock null = sin control de stock.
+create table if not exists public.product_variants (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products (id) on delete cascade,
+  size text not null default '',
+  color text not null default '',
+  supplier_sku text not null,
+  cost_cents integer not null,
+  price_cents integer not null,
+  stock integer,
+  position integer not null default 0,
+  created_at timestamptz not null default now(),
+  constraint product_variants_label check (char_length(size) <= 20 and char_length(color) <= 30 and char_length(size) + char_length(color) > 0),
+  constraint product_variants_sku_len check (char_length(supplier_sku) between 2 and 40),
+  constraint product_variants_money check (price_cents > 0 and cost_cents >= 0),
+  constraint product_variants_stock check (stock is null or stock between 0 and 100000)
+);
+
+create index if not exists product_variants_product_idx on public.product_variants (product_id, position);
+
+alter table public.orders add column if not exists payment_ref text not null default '';
+alter table public.orders add column if not exists shipping_method text not null default 'envio';
+alter table public.orders add column if not exists shipping_zone text not null default '';
+alter table public.orders add column if not exists coupon_code text not null default '';
+alter table public.orders add column if not exists discount_cents integer not null default 0;
+
+alter table public.orders drop constraint if exists orders_status;
+alter table public.orders add constraint orders_status check (
+  status in ('nuevo', 'pagado', 'al_proveedor', 'en_transito', 'entregado', 'cancelado', 'devolucion', 'reembolsado')
+);
+alter table public.orders drop constraint if exists orders_payment;
+alter table public.orders add constraint orders_payment check (payment_method in ('transferencia', 'contra_entrega', 'tarjeta'));
+alter table public.orders drop constraint if exists orders_shipping_method;
+alter table public.orders add constraint orders_shipping_method check (shipping_method in ('envio', 'recogida'));
+alter table public.orders drop constraint if exists orders_money;
+alter table public.orders add constraint orders_money check (
+  subtotal_cents >= 0
+  and discount_cents >= 0
+  and discount_cents <= subtotal_cents
+  and shipping_cents >= 0
+  and cost_cents >= 0
+  and total_cents = subtotal_cents - discount_cents + shipping_cents
+);
+
+alter table public.order_items add column if not exists variant_id uuid references public.product_variants (id) on delete set null;
+alter table public.order_items add column if not exists variant_label text not null default '';
+
+-- Cupones. Solo el admin los lee; la tienda los comprueba con check_coupon() y place_order().
+create table if not exists public.coupons (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  kind text not null,
+  value integer not null,
+  min_subtotal_cents integer not null default 0,
+  expires_at timestamptz,
+  max_uses integer,
+  used_count integer not null default 0,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  constraint coupons_code check (code ~ '^[A-Z0-9_-]{3,24}$'),
+  constraint coupons_kind check (kind in ('percent', 'fixed')),
+  constraint coupons_value check (
+    (kind = 'percent' and value between 1 and 100)
+    or (kind = 'fixed' and value between 1 and 10000000)
+  ),
+  constraint coupons_min check (min_subtotal_cents between 0 and 10000000),
+  constraint coupons_uses check ((max_uses is null or max_uses >= 1) and used_count >= 0)
+);
+
+-- Devoluciones: una por pedido. El cliente la pide con request_return(), el admin la resuelve con resolve_return().
+create table if not exists public.order_returns (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null unique references public.orders (id) on delete cascade,
+  reason text not null,
+  comment text not null default '',
+  status text not null default 'solicitada',
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  resolved_at timestamptz,
+  constraint order_returns_reason check (reason in ('defectuoso', 'no_es_lo_esperado', 'talla', 'llego_tarde', 'otro')),
+  constraint order_returns_status check (status in ('solicitada', 'reembolsada', 'rechazada')),
+  constraint order_returns_comment_len check (char_length(comment) <= 500),
+  constraint order_returns_note_len check (char_length(note) <= 300)
+);
+
+-- Envío por zona (JSON, ver src/domain/shipping/shipping.ts) y pago con tarjeta.
+-- shipping_config null = tarifas por defecto derivadas de shipping_cents / free_shipping_from_cents.
+alter table public.shop_settings add column if not exists shipping_config jsonb;
+alter table public.shop_settings add column if not exists card_enabled boolean not null default false;
+
+-- Minúsculas y sin tildes (para comparar países).
+create or replace function public.casa_lote_norm(value text)
+returns text
+language sql
+immutable
+as $$
+  select translate(lower(trim(coalesce(value, ''))), 'áàäâéèëêíìïîóòöôúùüûñç', 'aaaaeeeeiiiioooouuuunc');
+$$;
+
+-- Mismas tarifas por defecto que defaultShippingConfig() en TypeScript.
+create or replace function public.casa_lote_default_shipping(base_cents integer, free_from integer)
+returns jsonb
+language sql
+immutable
+as $$
+  select jsonb_build_object(
+    'zones', jsonb_build_object(
+      'peninsula', jsonb_build_object('enabled', true, 'priceCents', base_cents, 'freeFromCents', free_from),
+      'baleares', jsonb_build_object('enabled', true, 'priceCents', base_cents + 500,
+        'freeFromCents', case when free_from > 0 then free_from * 2 else null end),
+      'canarias', jsonb_build_object('enabled', true, 'priceCents', base_cents + 1000, 'freeFromCents', null),
+      'ceuta_melilla', jsonb_build_object('enabled', true, 'priceCents', base_cents + 1000, 'freeFromCents', null)
+    ),
+    'countries', jsonb_build_array(
+      jsonb_build_object('country', 'Portugal', 'enabled', true, 'priceCents', base_cents + 300,
+        'freeFromCents', case when free_from > 0 then free_from * 2 else null end)
+    ),
+    'pickupEnabled', false,
+    'pickupLabel', 'Recogida en tienda'
+  );
+$$;
+
+-- Coste de envío y zona para un destino. Misma lógica que resolveRate() / shippingForRate().
+create or replace function public.casa_lote_shipping_quote(
+  cfg jsonb, p_country text, p_postal text, p_pickup boolean, p_subtotal integer
+)
+returns jsonb
+language plpgsql
+stable
+as $$
+declare
+  country_key text := public.casa_lote_norm(coalesce(nullif(trim(coalesce(p_country, '')), ''), 'España'));
+  prefix text := left(trim(coalesce(p_postal, '')), 2);
+  zone text;
+  rate jsonb;
+  price integer;
+  free_from integer;
+begin
+  if p_pickup then
+    if coalesce((cfg->>'pickupEnabled')::boolean, false) is not true then
+      raise exception 'La recogida en tienda no está disponible.';
+    end if;
+    return jsonb_build_object('cents', 0, 'zone', 'recogida');
+  end if;
+
+  if country_key in ('espana', 'spain', 'es', 'reino de espana') then
+    zone := case prefix
+      when '07' then 'baleares'
+      when '35' then 'canarias'
+      when '38' then 'canarias'
+      when '51' then 'ceuta_melilla'
+      when '52' then 'ceuta_melilla'
+      else 'peninsula'
+    end;
+    rate := cfg->'zones'->zone;
+  else
+    zone := 'pais';
+    select elem into rate
+    from jsonb_array_elements(coalesce(cfg->'countries', '[]'::jsonb)) as elem
+    where public.casa_lote_norm(elem->>'country') = country_key
+    limit 1;
+  end if;
+
+  if rate is null or coalesce((rate->>'enabled')::boolean, true) is not true then
+    raise exception 'Todavía no enviamos a ese destino.';
+  end if;
+
+  price := (rate->>'priceCents')::integer;
+  free_from := case when jsonb_typeof(rate->'freeFromCents') = 'number' then (rate->>'freeFromCents')::integer else null end;
+  if p_subtotal <= 0 or (free_from is not null and p_subtotal >= free_from) then
+    return jsonb_build_object('cents', 0, 'zone', zone);
+  end if;
+  return jsonb_build_object('cents', price, 'zone', zone);
+end;
+$$;
+
+-- Descuento de un cupón para un subtotal; lanza el motivo si no se puede usar.
+create or replace function public.casa_lote_coupon_discount(c public.coupons, p_subtotal integer)
+returns integer
+language plpgsql
+stable
+as $$
+declare
+  raw bigint;
+begin
+  if not c.active then raise exception 'Ese cupón no está activo.'; end if;
+  if c.expires_at is not null and c.expires_at < now() then raise exception 'Ese cupón ha caducado.'; end if;
+  if c.max_uses is not null and c.used_count >= c.max_uses then
+    raise exception 'Ese cupón ya se ha usado todas las veces posibles.';
+  end if;
+  if p_subtotal < c.min_subtotal_cents then
+    raise exception 'Ese cupón vale a partir de % € de compra.', replace(to_char(c.min_subtotal_cents / 100.0, 'FM9999990.00'), '.', ',');
+  end if;
+  raw := case when c.kind = 'percent' then (p_subtotal::bigint * c.value) / 100 else c.value end;
+  return greatest(0, least(p_subtotal, raw))::integer;
+end;
+$$;
+
 create or replace function public.is_admin()
 returns boolean
 language sql
@@ -177,6 +385,10 @@ create trigger casa_lote_on_auth_user_created
   after insert on auth.users
   for each row execute function public.casa_lote_handle_new_user();
 
+-- Crea el pedido en una sola transacción. El servidor recalcula TODO (precios, descuento, envío);
+-- del cliente solo se fía de qué piezas, cuántas, el cupón y cómo quiere recibirlo.
+-- Stock: cada pieza o variante se bloquea (for update) en orden de id, se comprueba y se descuenta
+-- antes de crear el pedido, así que dos compras a la vez no pueden vender lo mismo dos veces.
 create or replace function public.place_order(payload jsonb)
 returns jsonb
 language plpgsql
@@ -186,10 +398,19 @@ as $$
 declare
   item jsonb;
   product public.products%rowtype;
+  variant public.product_variants%rowtype;
+  coupon public.coupons%rowtype;
   product_uuid uuid;
+  variant_uuid uuid;
   qty integer;
+  unit_price integer;
+  unit_cost integer;
+  available integer;
+  label text;
+  display_name text;
   subtotal integer := 0;
   cost integer := 0;
+  discount integer := 0;
   shipping integer;
   total integer;
   new_id uuid := gen_random_uuid();
@@ -205,6 +426,12 @@ declare
   notes text;
   phone text;
   payment text;
+  shipping_method text;
+  pickup boolean;
+  coupon_input text;
+  shipping_cfg jsonb;
+  shipping_result jsonb;
+  shipping_zone text;
   settings public.shop_settings%rowtype;
 begin
   if payload->'items' is null or jsonb_typeof(payload->'items') <> 'array' or jsonb_array_length(payload->'items') = 0 then
@@ -223,6 +450,16 @@ begin
   notes := trim(coalesce(payload->>'notes', ''));
   phone := trim(coalesce(payload->>'customer_phone', ''));
   payment := payload->>'payment_method';
+  shipping_method := coalesce(nullif(payload->>'shipping_method', ''), 'envio');
+  if shipping_method not in ('envio', 'recogida') then
+    raise exception 'Elige cómo quieres recibir el pedido.';
+  end if;
+  pickup := shipping_method = 'recogida';
+  if pickup then
+    address_line := coalesce(nullif(address_line, ''), 'Recogida en tienda');
+    city := coalesce(nullif(city, ''), 'Recogida');
+    postal_code := coalesce(nullif(postal_code, ''), '00000');
+  end if;
 
   if customer_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or char_length(customer_email) > 120 then
     raise exception 'El correo no es válido.';
@@ -248,7 +485,7 @@ begin
   if char_length(notes) > 500 then
     raise exception 'La nota es demasiado larga.';
   end if;
-  if payment is null or payment not in ('transferencia', 'contra_entrega') then
+  if payment is null or payment not in ('transferencia', 'contra_entrega', 'tarjeta') then
     raise exception 'Elige cómo vas a pagar.';
   end if;
 
@@ -258,16 +495,27 @@ begin
     settings.free_shipping_from_cents := 5000;
     settings.transfer_enabled := true;
     settings.cod_enabled := true;
+    settings.card_enabled := false;
+    settings.shipping_config := null;
   end if;
   if (payment = 'transferencia' and not settings.transfer_enabled)
-     or (payment = 'contra_entrega' and not settings.cod_enabled) then
+     or (payment = 'contra_entrega' and not settings.cod_enabled)
+     or (payment = 'tarjeta' and not settings.card_enabled) then
     raise exception 'Ese método de pago no está disponible en esta tienda.';
   end if;
+  shipping_cfg := coalesce(
+    settings.shipping_config,
+    public.casa_lote_default_shipping(settings.shipping_cents, settings.free_shipping_from_cents)
+  );
 
-  for item in select value from jsonb_array_elements(payload->'items')
+  -- Orden fijo (producto, variante) para que dos pedidos a la vez no se bloqueen entre sí.
+  for item in
+    select value from jsonb_array_elements(payload->'items')
+    order by value->>'product_id', coalesce(value->>'variant_id', '')
   loop
     begin
       product_uuid := (item->>'product_id')::uuid;
+      variant_uuid := nullif(item->>'variant_id', '')::uuid;
       qty := (item->>'qty')::integer;
     exception when invalid_text_representation then
       raise exception 'Hay una pieza que no reconozco.';
@@ -276,7 +524,7 @@ begin
       raise exception 'La cantidad tiene que estar entre 1 y 20.';
     end if;
 
-    select * into product from public.products where id = product_uuid;
+    select * into product from public.products where id = product_uuid for update;
     if not found or not product.active then
       raise exception 'Hay una pieza que ya no está a la venta.';
     end if;
@@ -284,43 +532,100 @@ begin
       raise exception 'Ahora mismo no hay «%» en el taller.', product.name;
     end if;
 
-    subtotal := subtotal + product.price_cents * qty;
-    cost := cost + product.cost_cents * qty;
+    label := '';
+    if exists (select 1 from public.product_variants where product_id = product.id) then
+      if variant_uuid is null then
+        raise exception 'Elige talla y color de «%».', product.name;
+      end if;
+      select * into variant from public.product_variants
+        where id = variant_uuid and product_id = product.id for update;
+      if not found then
+        raise exception 'Esa opción de «%» ya no está. Elige otra.', product.name;
+      end if;
+      unit_price := variant.price_cents;
+      unit_cost := variant.cost_cents;
+      available := variant.stock;
+      label := concat_ws(' · ', nullif(variant.size, ''), nullif(variant.color, ''));
+    else
+      variant_uuid := null;
+      unit_price := product.price_cents;
+      unit_cost := product.cost_cents;
+      available := product.stock;
+    end if;
+
+    display_name := case when label <> '' then product.name || ' (' || label || ')' else product.name end;
+    if available is not null then
+      if available <= 0 then
+        raise exception '«%» se ha agotado.', display_name;
+      elsif qty > available then
+        if available = 1 then
+          raise exception 'Solo queda 1 de «%».', display_name;
+        end if;
+        raise exception 'Solo quedan % de «%».', available, display_name;
+      end if;
+      if variant_uuid is not null then
+        update public.product_variants set stock = stock - qty where id = variant_uuid;
+      else
+        update public.products set stock = stock - qty where id = product.id;
+      end if;
+    end if;
+
+    subtotal := subtotal + unit_price * qty;
+    cost := cost + unit_cost * qty;
     line := jsonb_build_object(
       'id', gen_random_uuid(),
       'product_id', product.id,
+      'variant_id', variant_uuid,
+      'variant_label', label,
       'supplier_id', product.supplier_id,
       'name', product.name,
-      'supplier_sku', product.supplier_sku,
+      'supplier_sku', case when variant_uuid is not null then variant.supplier_sku else product.supplier_sku end,
       'qty', qty,
-      'unit_price_cents', product.price_cents,
-      'unit_cost_cents', product.cost_cents
+      'unit_price_cents', unit_price,
+      'unit_cost_cents', unit_cost
     );
     built_items := built_items || jsonb_build_array(line);
   end loop;
 
-  shipping := case when subtotal >= settings.free_shipping_from_cents then 0 else settings.shipping_cents end;
-  total := subtotal + shipping;
+  coupon_input := upper(regexp_replace(coalesce(payload->>'coupon_code', ''), '\s', '', 'g'));
+  if coupon_input <> '' then
+    select * into coupon from public.coupons where code = coupon_input for update;
+    if not found then
+      raise exception 'Ese cupón no existe.';
+    end if;
+    discount := public.casa_lote_coupon_discount(coupon, subtotal);
+    update public.coupons set used_count = used_count + 1 where id = coupon.id;
+  end if;
+
+  shipping_result := public.casa_lote_shipping_quote(shipping_cfg, country, postal_code, pickup, subtotal - discount);
+  shipping := (shipping_result->>'cents')::integer;
+  shipping_zone := shipping_result->>'zone';
+  total := subtotal - discount + shipping;
   new_number := 'CL-' || to_char(now() at time zone 'utc', 'YYMM') || '-' || lpad(nextval('public.order_number_seq')::text, 4, '0');
 
   insert into public.orders (
     id, number, status, customer_name, customer_email, customer_phone,
     address_line, city, postal_code, country, notes, payment_method,
+    shipping_method, shipping_zone, coupon_code, discount_cents,
     subtotal_cents, shipping_cents, total_cents, cost_cents, supplier_ref
   ) values (
     new_id, new_number, 'nuevo',
     customer_name, customer_email, phone,
     address_line, city, postal_code, country, notes, payment,
+    shipping_method, shipping_zone, coalesce(coupon.code, ''), discount,
     subtotal, shipping, total, cost, ''
   );
 
   insert into public.order_items (
-    id, order_id, product_id, supplier_id, name, supplier_sku, qty, unit_price_cents, unit_cost_cents
+    id, order_id, product_id, variant_id, variant_label, supplier_id, name, supplier_sku,
+    qty, unit_price_cents, unit_cost_cents
   )
   select
     (elem->>'id')::uuid,
     new_id,
     (elem->>'product_id')::uuid,
+    nullif(elem->>'variant_id', '')::uuid,
+    elem->>'variant_label',
     (elem->>'supplier_id')::uuid,
     elem->>'name',
     elem->>'supplier_sku',
@@ -342,6 +647,11 @@ begin
     'country', country,
     'notes', notes,
     'payment_method', payment,
+    'payment_ref', '',
+    'shipping_method', shipping_method,
+    'shipping_zone', shipping_zone,
+    'coupon_code', coalesce(coupon.code, ''),
+    'discount_cents', discount,
     'subtotal_cents', subtotal,
     'shipping_cents', shipping,
     'total_cents', total,
@@ -417,7 +727,12 @@ begin
       select jsonb_agg(jsonb_build_object('name', name, 'qty', qty) order by name)
       from public.order_items
       where order_id = found_order.id
-    ), '[]'::jsonb)
+    ), '[]'::jsonb),
+    'return_request', (
+      select jsonb_build_object('reason', reason, 'status', status, 'note', note, 'created_at', created_at)
+      from public.order_returns
+      where order_id = found_order.id
+    )
   );
 end;
 $$;
@@ -448,6 +763,264 @@ begin
   return true;
 end;
 $$;
+
+-- ===== Fase 2 · funciones de cupones, devoluciones, stock y pago con tarjeta =====
+
+-- Comprueba un código con el subtotal de la cesta (sin gastar un uso). Devuelve lo mínimo que necesita la tienda.
+create or replace function public.check_coupon(p_code text, p_subtotal integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  c public.coupons%rowtype;
+  wanted text := upper(regexp_replace(coalesce(p_code, ''), '\s', '', 'g'));
+begin
+  select * into c from public.coupons where code = wanted;
+  if not found then
+    raise exception 'Ese cupón no existe.';
+  end if;
+  perform public.casa_lote_coupon_discount(c, coalesce(p_subtotal, 0));
+  return jsonb_build_object(
+    'code', c.code,
+    'kind', c.kind,
+    'value', c.value,
+    'min_subtotal_cents', c.min_subtotal_cents
+  );
+end;
+$$;
+
+-- Frena la fuerza bruta sobre número + correo (misma tabla y límites que lookup_order).
+create or replace function public.casa_lote_guard_attempts(p_number text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  caller_ip text;
+  recent_by_ip integer;
+  recent_by_number integer;
+begin
+  begin
+    caller_ip := coalesce(
+      nullif(trim(split_part(coalesce(current_setting('request.headers', true)::json->>'x-forwarded-for', ''), ',', 1)), ''),
+      'desconocida'
+    );
+  exception when others then
+    caller_ip := 'desconocida';
+  end;
+  select count(*) into recent_by_ip from public.lookup_attempts
+    where ip = caller_ip and attempted_at > now() - interval '10 minutes';
+  select count(*) into recent_by_number from public.lookup_attempts
+    where order_number = left(upper(trim(coalesce(p_number, ''))), 40) and attempted_at > now() - interval '10 minutes';
+  if recent_by_ip >= 8 or recent_by_number >= 8 then
+    raise exception 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
+  end if;
+end;
+$$;
+
+-- El cliente pide devolver un pedido entregado. Cambia el pedido a «devolucion».
+create or replace function public.request_return(p_number text, p_email text, p_reason text, p_comment text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  found_order public.orders%rowtype;
+  wanted_number text := upper(trim(coalesce(p_number, '')));
+  clean_comment text := trim(coalesce(p_comment, ''));
+  caller_ip text;
+begin
+  perform public.casa_lote_guard_attempts(wanted_number);
+
+  select * into found_order from public.orders
+    where upper(number) = wanted_number and customer_email = lower(trim(coalesce(p_email, '')))
+    for update;
+  if not found then
+    begin
+      caller_ip := coalesce(
+        nullif(trim(split_part(coalesce(current_setting('request.headers', true)::json->>'x-forwarded-for', ''), ',', 1)), ''),
+        'desconocida'
+      );
+    exception when others then
+      caller_ip := 'desconocida';
+    end;
+    insert into public.lookup_attempts (ip, order_number) values (caller_ip, left(wanted_number, 40));
+    raise exception 'No encuentro un pedido con esos datos.';
+  end if;
+
+  if p_reason is null or p_reason not in ('defectuoso', 'no_es_lo_esperado', 'talla', 'llego_tarde', 'otro') then
+    raise exception 'Elige el motivo de la devolución.';
+  end if;
+  if char_length(clean_comment) > 500 then
+    raise exception 'El comentario es demasiado largo.';
+  end if;
+  if p_reason = 'otro' and char_length(clean_comment) < 5 then
+    raise exception 'Cuéntanos brevemente qué pasó.';
+  end if;
+  if exists (select 1 from public.order_returns where order_id = found_order.id) then
+    raise exception 'Ya hay una devolución pedida para este pedido.';
+  end if;
+  if found_order.status <> 'entregado' then
+    raise exception 'Solo se puede devolver un pedido que ya está entregado.';
+  end if;
+
+  insert into public.order_returns (order_id, reason, comment) values (found_order.id, p_reason, clean_comment);
+  update public.orders set status = 'devolucion' where id = found_order.id;
+end;
+$$;
+
+-- El admin resuelve la devolución. 'reembolsar' deja el pedido en «reembolsado» (el dinero se devuelve
+-- fuera de la app, o desde Stripe); 'rechazar' lo devuelve a «entregado».
+create or replace function public.resolve_return(p_order_id uuid, p_decision text, p_note text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  ret public.order_returns%rowtype;
+begin
+  if not public.is_admin() then
+    raise exception 'Solo el administrador puede resolver devoluciones.';
+  end if;
+  if p_decision not in ('reembolsar', 'rechazar') then
+    raise exception 'La decisión no es válida.';
+  end if;
+  select * into ret from public.order_returns
+    where order_id = p_order_id and status = 'solicitada' for update;
+  if not found then
+    raise exception 'Ese pedido no tiene una devolución pendiente.';
+  end if;
+  update public.order_returns
+    set status = case when p_decision = 'reembolsar' then 'reembolsada' else 'rechazada' end,
+        note = left(trim(coalesce(p_note, '')), 300),
+        resolved_at = now()
+    where id = ret.id;
+  update public.orders
+    set status = case when p_decision = 'reembolsar' then 'reembolsado' else 'entregado' end
+    where id = p_order_id;
+end;
+$$;
+
+-- Cancelar un pedido devuelve el stock y el uso del cupón; reabrir uno cancelado los vuelve a gastar.
+create or replace function public.casa_lote_orders_restock()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  it record;
+  touched integer;
+begin
+  if new.status = old.status then
+    return new;
+  end if;
+
+  if new.status = 'cancelado' and old.status <> 'cancelado' then
+    for it in select * from public.order_items where order_id = new.id loop
+      if it.variant_id is not null then
+        update public.product_variants set stock = stock + it.qty where id = it.variant_id and stock is not null;
+      else
+        update public.products set stock = stock + it.qty where id = it.product_id and stock is not null;
+      end if;
+    end loop;
+    if new.coupon_code <> '' then
+      update public.coupons set used_count = greatest(used_count - 1, 0) where code = new.coupon_code;
+    end if;
+  elsif old.status = 'cancelado' and new.status <> 'cancelado' then
+    for it in select * from public.order_items where order_id = new.id loop
+      if it.variant_id is not null then
+        update public.product_variants set stock = stock - it.qty
+          where id = it.variant_id and (stock is null or stock >= it.qty);
+      else
+        update public.products set stock = stock - it.qty
+          where id = it.product_id and (stock is null or stock >= it.qty);
+      end if;
+      get diagnostics touched = row_count;
+      if touched = 0 then
+        raise exception 'No hay stock para reabrir este pedido.';
+      end if;
+    end loop;
+    if new.coupon_code <> '' then
+      update public.coupons set used_count = used_count + 1 where code = new.coupon_code;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists casa_lote_orders_restock on public.orders;
+create trigger casa_lote_orders_restock
+  before update of status on public.orders
+  for each row execute function public.casa_lote_orders_restock();
+
+-- Pago con tarjeta. Solo las llama el Worker con la clave de servicio (service_role): ver
+-- docs/contracts/payments.md. Son idempotentes porque Stripe puede repetir un evento.
+create or replace function public.mark_order_paid(p_number text, p_payment_ref text, p_amount_cents integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.orders%rowtype;
+begin
+  select * into o from public.orders where number = p_number for update;
+  if not found then
+    raise exception 'order_not_found';
+  end if;
+  if o.payment_method <> 'tarjeta' then
+    raise exception 'order_not_payable';
+  end if;
+  if p_amount_cents is distinct from o.total_cents then
+    raise exception 'amount_mismatch';
+  end if;
+  if o.status = 'nuevo' then
+    update public.orders set status = 'pagado', payment_ref = left(coalesce(p_payment_ref, ''), 120)
+      where id = o.id returning * into o;
+  end if;
+  return jsonb_build_object('number', o.number, 'status', o.status, 'payment_ref', o.payment_ref);
+end;
+$$;
+
+-- Pago fallido o sesión caducada: cancela el pedido si sigue sin pagar (devuelve el stock con el trigger).
+create or replace function public.release_unpaid_order(p_number text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.orders%rowtype;
+begin
+  select * into o from public.orders where number = p_number for update;
+  if not found then
+    raise exception 'order_not_found';
+  end if;
+  if o.payment_method = 'tarjeta' and o.status = 'nuevo' then
+    update public.orders set status = 'cancelado' where id = o.id returning * into o;
+  end if;
+  return jsonb_build_object('number', o.number, 'status', o.status);
+end;
+$$;
+
+revoke all on function public.check_coupon(text, integer) from public, anon, authenticated;
+revoke all on function public.casa_lote_guard_attempts(text) from public, anon, authenticated;
+revoke all on function public.request_return(text, text, text, text) from public, anon, authenticated;
+revoke all on function public.resolve_return(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.casa_lote_orders_restock() from public, anon, authenticated;
+revoke all on function public.mark_order_paid(text, text, integer) from public, anon, authenticated;
+revoke all on function public.release_unpaid_order(text) from public, anon, authenticated;
+grant execute on function public.check_coupon(text, integer) to anon, authenticated;
+grant execute on function public.request_return(text, text, text, text) to anon, authenticated;
+grant execute on function public.resolve_return(uuid, text, text) to authenticated;
+grant execute on function public.mark_order_paid(text, text, integer) to service_role;
+grant execute on function public.release_unpaid_order(text) to service_role;
 
 revoke all on function public.is_admin() from public, anon, authenticated;
 revoke all on function public.casa_lote_handle_new_user() from public, anon, authenticated;
@@ -532,6 +1105,73 @@ grant select on public.order_items to authenticated;
 grant select on public.profiles to authenticated;
 grant select on public.shop_settings to anon, authenticated;
 grant insert, update on public.shop_settings to authenticated;
+
+-- ===== Fase 2 · RLS, permisos y bucket de fotos =====
+alter table public.product_variants enable row level security;
+alter table public.coupons enable row level security;
+alter table public.order_returns enable row level security;
+
+drop policy if exists "lectura publica de variantes" on public.product_variants;
+create policy "lectura publica de variantes" on public.product_variants
+  for select to anon, authenticated
+  using (
+    public.is_admin()
+    or exists (select 1 from public.products p where p.id = product_id and p.active = true)
+  );
+
+drop policy if exists "admin escribe variantes" on public.product_variants;
+create policy "admin escribe variantes" on public.product_variants
+  for all to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "admin cupones" on public.coupons;
+create policy "admin cupones" on public.coupons
+  for all to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "admin devoluciones" on public.order_returns;
+create policy "admin devoluciones" on public.order_returns
+  for select to authenticated
+  using (public.is_admin());
+
+revoke all on public.product_variants from anon, authenticated;
+revoke all on public.coupons from anon, authenticated;
+revoke all on public.order_returns from anon, authenticated;
+grant select on public.product_variants to anon, authenticated;
+grant insert, update, delete on public.product_variants to authenticated;
+grant select, insert, update, delete on public.coupons to authenticated;
+grant select on public.order_returns to authenticated;
+
+-- Fotos de producto: lectura pública, escritura solo del admin. 3 MB por foto y solo imágenes.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('product-images', 'product-images', true, 3145728, array['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "lectura publica de fotos" on storage.objects;
+create policy "lectura publica de fotos" on storage.objects
+  for select to anon, authenticated
+  using (bucket_id = 'product-images');
+
+drop policy if exists "admin sube fotos" on storage.objects;
+create policy "admin sube fotos" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'product-images' and public.is_admin());
+
+drop policy if exists "admin cambia fotos" on storage.objects;
+create policy "admin cambia fotos" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'product-images' and public.is_admin())
+  with check (bucket_id = 'product-images' and public.is_admin());
+
+drop policy if exists "admin borra fotos" on storage.objects;
+create policy "admin borra fotos" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'product-images' and public.is_admin());
 
 insert into public.profiles (id, role)
 select id, 'customer' from auth.users
