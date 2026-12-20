@@ -1,0 +1,50 @@
+import type { Order } from "@/domain/order/order";
+
+/** Pedido de prueba con valores razonables; cada test cambia lo que le importa. */
+export function makeOrder(overrides: Partial<Order> = {}): Order {
+  return {
+    id: "o-1",
+    number: "CL-2612-1001",
+    status: "pagado",
+    customerName: "Ada Lovelace",
+    customerEmail: "ada@example.com",
+    customerPhone: "600123123",
+    addressLine: "Calle Mayor 1",
+    city: "León",
+    postalCode: "24001",
+    country: "España",
+    notes: "",
+    paymentMethod: "transferencia",
+    paymentRef: "",
+    shippingMethod: "envio",
+    shippingZone: "peninsula",
+    couponCode: "",
+    subtotalCents: 2000,
+    discountCents: 0,
+    shippingCents: 490,
+    totalCents: 2490,
+    costCents: 900,
+    supplierRef: "",
+    trackingNumber: "",
+    trackingUrl: "",
+    trackingCarrier: "",
+    supplierSentAt: null,
+    createdAt: "2026-12-10T12:00:00.000Z",
+    returnRequest: null,
+    items: [
+      {
+        id: "i-1",
+        productId: "p-1",
+        variantId: null,
+        variantLabel: "",
+        supplierId: "s-1",
+        name: "Taza",
+        supplierSku: "T-1",
+        qty: 2,
+        unitPriceCents: 1000,
+        unitCostCents: 450,
+      },
+    ],
+    ...overrides,
+  };
+}

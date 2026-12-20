@@ -1,7 +1,8 @@
 import { quote } from "@/domain/pricing/pricing";
 import type { PaymentMethod } from "@/domain/checkout/checkout";
 import type { Coupon } from "@/domain/coupon/coupon";
-import type { Order, OrderStatus } from "@/domain/order/order";
+import type { Invoice } from "@/domain/order/invoice";
+import type { Order, OrderEvent, OrderStatus } from "@/domain/order/order";
 import { defaultShippingConfig, type ShippingConfig } from "@/domain/shipping/shipping";
 import type { Product } from "@/domain/product/product";
 import type { SeedMode } from "@/domain/setup/setup-config";
@@ -369,6 +370,10 @@ export function buildSeedOrders(): Order[] {
       couponCode: "",
       discountCents: priced.discountCents,
       returnRequest: null,
+      trackingNumber: "",
+      trackingUrl: "",
+      trackingCarrier: "",
+      supplierSentAt: null,
       supplierRef: sample.supplierRef,
       createdAt: sample.createdAt,
       subtotalCents: priced.subtotalCents,
@@ -406,6 +411,10 @@ export type DemoDb = {
   orders: Order[];
   coupons: Coupon[];
   settings: DemoSettings;
+  /** Historial de estados de los pedidos (se crea al primer cambio). */
+  orderEvents?: OrderEvent[];
+  /** Facturas emitidas (la numeración se deduce de ellas, sin huecos). */
+  invoices?: Invoice[];
 };
 
 export const seedCoupons: Coupon[] = [

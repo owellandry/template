@@ -1,7 +1,10 @@
 import type { PaymentMethod } from "@/domain/checkout/checkout";
 import type { Coupon, CouponKind } from "@/domain/coupon/coupon";
+import type { Invoice } from "@/domain/order/invoice";
 import type {
+  NewOrderNotice,
   Order,
+  OrderEvent,
   OrderItem,
   OrderStatus,
   PublicOrder,
@@ -95,6 +98,10 @@ export type OrderRow = {
   total_cents: number;
   cost_cents: number;
   supplier_ref: string;
+  tracking_number?: string | null;
+  tracking_url?: string | null;
+  tracking_carrier?: string | null;
+  supplier_sent_at?: string | null;
   created_at: string;
   order_items?: ItemRow[];
   items?: ItemRow[];
@@ -310,6 +317,10 @@ export function toOrder(row: OrderRow): Order {
     totalCents: row.total_cents,
     costCents: row.cost_cents,
     supplierRef: row.supplier_ref ?? "",
+    trackingNumber: row.tracking_number ?? "",
+    trackingUrl: row.tracking_url ?? "",
+    trackingCarrier: row.tracking_carrier ?? "",
+    supplierSentAt: row.supplier_sent_at ?? null,
     createdAt: row.created_at,
     items: items.map(toItem),
     returnRequest: returnRow ? toReturn(returnRow) : null,
@@ -333,5 +344,58 @@ export function toPublicOrder(row: LookupRow): PublicOrder {
           createdAt: row.return_request.created_at,
         }
       : null,
+  };
+}
+
+export type OrderEventRow = {
+  id: string;
+  order_id: string;
+  actor: string;
+  from_status: OrderStatus | null;
+  to_status: OrderStatus;
+  note: string;
+  created_at: string;
+};
+
+export function toOrderEvent(row: OrderEventRow): OrderEvent {
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    actor: row.actor ?? "",
+    fromStatus: row.from_status ?? null,
+    toStatus: row.to_status,
+    note: row.note ?? "",
+    createdAt: row.created_at,
+  };
+}
+
+export type InvoiceRow = {
+  id: string;
+  order_id: string;
+  series: string;
+  number: number;
+  vat_bp: number;
+  issued_at: string;
+};
+
+export function toInvoice(row: InvoiceRow): Invoice {
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    series: row.series,
+    number: row.number,
+    vatBp: row.vat_bp,
+    issuedAt: row.issued_at,
+  };
+}
+
+/** Fila nueva de `orders` que llega por Realtime: solo lo necesario para el aviso. */
+export function toNewOrderNotice(row: Partial<OrderRow>): NewOrderNotice | null {
+  if (typeof row.id !== "string" || typeof row.number !== "string") return null;
+  return {
+    id: row.id,
+    number: row.number,
+    customerName: row.customer_name ?? "",
+    totalCents: row.total_cents ?? 0,
   };
 }

@@ -8,19 +8,45 @@ import { useShop } from "@/application/shop/shop-context";
 import { euros } from "@/domain/shared/money";
 import { formatDate } from "@/domain/shared/text";
 import { useTitle } from "@/ui/hooks/use-title";
-import type { OrderStatus } from "@/domain/order/order";
+import type { OrderEvent, OrderPatch, OrderStatus } from "@/domain/order/order";
+import { buildTimeline, canCancel, canRefund, requireReason } from "@/domain/order/order-rules";
 import { returnReasons } from "@/domain/order/returns";
 
 export function OrderPage() {
   const { id } = useParams();
-  const { orders, suppliers, updateOrder, resolveReturn } = useShop();
+  const { orders, suppliers, updateOrder, resolveReturn, orderEvents, sendToSupplier, resendCustomerEmail } = useShop();
   const [returnNote, setReturnNote] = useState("");
   const order = orders.find((entry) => entry.id === id);
   const [ref, setRef] = useState(order?.supplierRef ?? "");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [copied, setCopied] = useState("");
+  const [events, setEvents] = useState<OrderEvent[]>([]);
+  const [reason, setReason] = useState("");
+  const [tracking, setTracking] = useState({ number: "", carrier: "", url: "" });
+  const [info, setInfo] = useState("");
+  const [mailEvent, setMailEvent] = useState("pedido_enviado");
   useTitle(order ? order.number : "Pedido");
+
+  useEffect(() => {
+    if (!order) return;
+    let live = true;
+    void orderEvents(order.id).then(
+      (list) => live && setEvents(list),
+      () => live && setEvents([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [order?.id, order?.status, orderEvents]);
+
+  useEffect(() => {
+    setTracking({
+      number: order?.trackingNumber ?? "",
+      carrier: order?.trackingCarrier ?? "",
+      url: order?.trackingUrl ?? "",
+    });
+  }, [order?.id, order?.trackingNumber, order?.trackingCarrier, order?.trackingUrl]);
 
   useEffect(() => {
     setRef(order?.supplierRef ?? "");
@@ -44,13 +70,53 @@ export function OrderPage() {
   const upcoming = nextStatus(current.status);
   const margin = current.subtotalCents - current.discountCents - current.costCents;
 
-  async function save(status: OrderStatus, supplierRef: string) {
+  async function save(status: OrderStatus, supplierRef: string, extra: Partial<OrderPatch> = {}) {
     setPending(true);
     setError("");
+    setInfo("");
     try {
-      await updateOrder(current.id, { status, supplierRef });
+      await updateOrder(current.id, { status, supplierRef, ...extra });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "No pude actualizar el pedido.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  /** Cancelar o reembolsar: el motivo es obligatorio y queda en el historial. */
+  async function closeWith(status: "cancelado" | "reembolsado") {
+    try {
+      const note = requireReason(reason);
+      await save(status, ref, { note });
+      setReason("");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No pude completarlo.");
+    }
+  }
+
+  async function sendSupplier(supplierId: string) {
+    setPending(true);
+    setError("");
+    setInfo("");
+    try {
+      const result = await sendToSupplier(current.id, supplierId);
+      setInfo(result.simulated ? "Demo: el email al taller se ha simulado y la fecha de envío queda anotada." : "Pedido enviado al taller por email.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No pude enviar el email al taller.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function resendCustomer() {
+    setPending(true);
+    setError("");
+    setInfo("");
+    try {
+      const result = await resendCustomerEmail(current.id, mailEvent);
+      setInfo(result.simulated ? "Demo: el email al cliente se ha simulado." : `Email reenviado a ${current.customerEmail}.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No pude reenviar el email.");
     } finally {
       setPending(false);
     }
@@ -92,6 +158,14 @@ export function OrderPage() {
           <StatusPill status={order.status} />
         </div>
         <p className="muted">{statusMeta[order.status].hint}</p>
+        <div className="form-actions">
+          <Link className="btn tiny" to={`/admin/pedidos/${order.id}/albaran`}>
+            Albarán
+          </Link>
+          <Link className="btn tiny" to={`/admin/pedidos/${order.id}/factura`}>
+            Factura
+          </Link>
+        </div>
 
         <div className="admin-grid">
           <section className="form-section">
@@ -219,6 +293,7 @@ export function OrderPage() {
 
         <section className="form-section">
           <h2>Texto para el proveedor</h2>
+          {order.supplierSentAt ? <p className="muted">Enviado al taller el {formatDate(order.supplierSentAt)}.</p> : null}
           <p className="muted">
             {purchases.length === 1
               ? "Sale de un solo taller."
@@ -231,9 +306,65 @@ export function OrderPage() {
                 <pre>{purchase.text}</pre>
                 <button className="btn tiny" type="button" onClick={() => void copy(purchase.text, purchase.supplierId)}>
                   {copied === purchase.supplierId ? "Copiado" : "Copiar"}
+                </button>{" "}
+                <button
+                  className="btn tiny solid"
+                  type="button"
+                  disabled={pending || !purchase.contactEmail}
+                  onClick={() => void sendSupplier(purchase.supplierId)}
+                >
+                  Enviar al taller por email
                 </button>
               </article>
             ))}
+          </div>
+        </section>
+
+        <section className="form-section">
+          <h2>Seguimiento del envío</h2>
+          <div className="two">
+            <Fieldless label="Transportista">
+              <input value={tracking.carrier} maxLength={60} onChange={(event) => setTracking({ ...tracking, carrier: event.target.value })} placeholder="Correos, SEUR…" />
+            </Fieldless>
+            <Fieldless label="Número de seguimiento">
+              <input value={tracking.number} maxLength={60} onChange={(event) => setTracking({ ...tracking, number: event.target.value })} />
+            </Fieldless>
+          </div>
+          <Fieldless label="Enlace de seguimiento (opcional)">
+            <input type="url" value={tracking.url} maxLength={300} onChange={(event) => setTracking({ ...tracking, url: event.target.value })} placeholder="https://" />
+          </Fieldless>
+          <div className="form-actions">
+            <button
+              className="btn"
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                void save(order.status, ref, {
+                  trackingNumber: tracking.number,
+                  trackingCarrier: tracking.carrier,
+                  trackingUrl: tracking.url,
+                })
+              }
+            >
+              Guardar seguimiento
+            </button>
+          </div>
+          <p className="muted">El email de «pedido enviado» lleva este número y enlace.</p>
+          <div className="form-actions">
+            <label className="field inline">
+              <span>Reenviar email al cliente</span>
+              <select value={mailEvent} onChange={(event) => setMailEvent(event.target.value)}>
+                <option value="pedido_confirmado">Pedido confirmado</option>
+                <option value="pago_recibido">Pago recibido</option>
+                <option value="pedido_enviado">Pedido enviado</option>
+                <option value="pedido_entregado">Pedido entregado</option>
+                <option value="devolucion_recibida">Devolución recibida</option>
+                <option value="recordatorio_pago">Recordatorio de pago</option>
+              </select>
+            </label>
+            <button className="btn tiny" type="button" disabled={pending} onClick={() => void resendCustomer()}>
+              Reenviar
+            </button>
           </div>
         </section>
 
@@ -252,6 +383,7 @@ export function OrderPage() {
             </Fieldless>
           </div>
           {error ? <p className="form-error" role="alert">{error}</p> : null}
+          {info ? <p className="banner" role="status">{info}</p> : null}
           <div className="form-actions">
             {upcoming ? (
               <button
@@ -263,11 +395,6 @@ export function OrderPage() {
                 {nextStatusLabel[order.status]}
               </button>
             ) : null}
-            {order.status !== "cancelado" && order.status !== "entregado" && order.status !== "devolucion" && order.status !== "reembolsado" ? (
-              <button className="btn danger" type="button" disabled={pending} onClick={() => void save("cancelado", ref)}>
-                Cancelar pedido
-              </button>
-            ) : null}
             <button className="btn" type="button" disabled={pending} onClick={() => void save(order.status, ref)}>
               Guardar referencia
             </button>
@@ -276,7 +403,7 @@ export function OrderPage() {
             <span>Corregir el estado a mano</span>
             <select
               value={order.status}
-              onChange={(event) => void save(event.target.value as OrderStatus, ref)}
+              onChange={(event) => void save(event.target.value as OrderStatus, ref, { note: reason })}
               disabled={pending}
             >
               {Object.entries(statusMeta).map(([status, meta]) => (
@@ -286,6 +413,48 @@ export function OrderPage() {
               ))}
             </select>
           </label>
+        </section>
+
+        {canCancel(order.status) || canRefund(order) ? (
+          <section className="form-section">
+            <h2>Cancelar o reembolsar</h2>
+            <label className="field">
+              <span>Motivo (obligatorio, queda en el historial)</span>
+              <input value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} />
+            </label>
+            <div className="form-actions">
+              {canCancel(order.status) ? (
+                <button className="btn danger" type="button" disabled={pending} onClick={() => void closeWith("cancelado")}>
+                  Cancelar pedido
+                </button>
+              ) : null}
+              {canRefund(order) ? (
+                <button className="btn danger" type="button" disabled={pending} onClick={() => void closeWith("reembolsado")}>
+                  Marcar reembolsado
+                </button>
+              ) : null}
+            </div>
+            <p className="muted">
+              Cancelar devuelve el stock y el uso del cupón. Marcar reembolsado no devuelve el dinero: hazlo tú (transferencia, o desde Stripe si pagó con tarjeta).
+            </p>
+          </section>
+        ) : null}
+
+        <section className="form-section">
+          <h2>Historial</h2>
+          <ol className="history">
+            {buildTimeline(order, events).map((entry) => (
+              <li key={entry.id}>
+                <strong>{statusMeta[entry.status].label}</strong>
+                {entry.from ? <span className="muted"> (antes: {statusMeta[entry.from].label})</span> : null}
+                <br />
+                <span className="muted">
+                  {new Date(entry.at).toLocaleString("es-ES")} · {entry.actor || "sistema"}
+                </span>
+                {entry.note ? <p>«{entry.note}»</p> : null}
+              </li>
+            ))}
+          </ol>
         </section>
       </div>
     </div>

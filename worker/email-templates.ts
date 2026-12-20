@@ -176,3 +176,45 @@ export function renderOrderEmail(event: OrderEmailEvent, order: OrderEmailData, 
 
   return { subject: `${copy.subject} · ${brand.name}`, html, text: textLines.join("\n") };
 }
+
+export type SupplierOrderData = {
+  orderNumber: string;
+  supplierName: string;
+  shipTo: { name: string; address: string; postalCode: string; city: string; country: string; phone?: string };
+  customerEmail: string;
+  items: Array<{ sku: string; name: string; variantLabel?: string; qty: number }>;
+  notes?: string;
+};
+
+/** Email de pedido al taller. No lleva precios de venta ni publicidad de otra tienda. */
+export function renderSupplierOrderEmail(data: SupplierOrderData, brand: EmailBrand): RenderedEmail {
+  const lines = data.items.map(
+    (item) => `${item.sku} · ${item.name}${item.variantLabel ? ` (${item.variantLabel})` : ""} · x${item.qty}`,
+  );
+  const address = [
+    data.shipTo.name,
+    data.shipTo.address,
+    `${data.shipTo.postalCode} ${data.shipTo.city}`.trim(),
+    data.shipTo.country,
+  ].filter(Boolean);
+  const text = [
+    `Hola, ${data.supplierName}.`,
+    "",
+    `Pedido ${data.orderNumber} de ${brand.name}. Enviar a:`,
+    ...address,
+    ...(data.shipTo.phone ? [`Teléfono: ${data.shipTo.phone}`] : []),
+    `Correo del cliente: ${data.customerEmail}`,
+    "",
+    "Piezas:",
+    ...lines.map((line) => `- ${line}`),
+    "",
+    data.notes ? `Nota del cliente: ${data.notes}` : "Sin nota del cliente.",
+    "No incluyas el precio de venta ni publicidad de otra tienda.",
+    "",
+    `Cuando salga el paquete, respóndenos a ${brand.supportEmail} con el número de seguimiento.`,
+    "",
+    brand.name,
+  ].join("\n");
+  const html = `<!doctype html><html lang="es"><body style="margin:0;background:#faf7f2;font-family:Arial,Helvetica,sans-serif;color:#2b2623"><div style="max-width:560px;margin:0 auto;padding:24px"><h1 style="font-size:20px;margin:0 0 16px">Pedido ${escapeHtml(data.orderNumber)}</h1><p>Hola, ${escapeHtml(data.supplierName)}.</p><p><strong>Enviar a:</strong><br>${address.map(escapeHtml).join("<br>")}${data.shipTo.phone ? `<br>Teléfono: ${escapeHtml(data.shipTo.phone)}` : ""}<br>Correo del cliente: ${escapeHtml(data.customerEmail)}</p><p><strong>Piezas:</strong></p><ul>${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul><p>${data.notes ? `Nota del cliente: ${escapeHtml(data.notes)}` : "Sin nota del cliente."}</p><p>No incluyas el precio de venta ni publicidad de otra tienda.</p><p style="color:#6b625b;font-size:13px">Cuando salga el paquete, respóndenos a <a href="mailto:${escapeHtml(brand.supportEmail)}" style="color:#7a3b1d">${escapeHtml(brand.supportEmail)}</a> con el número de seguimiento.</p><p style="color:#6b625b;font-size:13px">${escapeHtml(brand.name)}</p></div></body></html>`;
+  return { subject: `Pedido ${data.orderNumber} · ${brand.name}`, html, text };
+}

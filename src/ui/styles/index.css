@@ -962,3 +962,24 @@ textarea { min-height: 110px; resize: vertical; }
 .image-editor .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
 .variant-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; gap: 8px; align-items: end; margin-bottom: 8px; }
 @media (max-width: 760px) { .variant-row { grid-template-columns: 1fr 1fr; } }
+
+/* ===== Pedidos (Fase 3): lote, historial, documentos imprimibles ===== */
+.bulk-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--radius-pill, 12px); background: var(--white); }
+.field.inline { display: flex; align-items: center; gap: 8px; }
+.history { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.history li { border-left: 2px solid var(--line); padding-left: 12px; }
+.history p { margin: 4px 0 0; }
+.doc-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.doc-sheet { background: var(--white); border: 1px solid var(--line); padding: 32px; display: grid; gap: 16px; }
+.doc-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.doc-parties h2 { font-size: 1rem; margin: 0 0 6px; }
+.doc-parties p { margin: 0 0 4px; }
+.doc-note { font-size: 0.8rem; }
+.order-toast { position: fixed; right: 16px; bottom: 16px; z-index: 50; max-width: 320px; padding: 12px 16px; background: var(--ink); color: var(--white); border-radius: 12px; display: grid; gap: 8px; }
+.order-toast a { color: inherit; text-decoration: underline; }
+@media print {
+  .rail, .no-print, .order-toast, .skip-link { display: none !important; }
+  .backoffice { display: block; }
+  .admin-main { padding: 0; margin: 0; }
+  .doc-sheet { border: none; padding: 0; }
+}
