@@ -106,9 +106,9 @@ export async function dispatch(router: Router, request: Request, env: Env, deps:
         if (!hit.allowed) {
           const message = "Demasiados intentos. Espera un momento y vuelve a probar.";
           const headers = { "retry-after": String(hit.retryAfterSeconds) };
-          // Los pagos hablan el contrato de docs/contracts/payments.md: { error: código, message }.
+          // Pagos y newsletter hablan { error: código, message } (docs/contracts/payments.md y newsletter.md).
           response =
-            match.route.limit === "payments"
+            match.route.limit === "payments" || match.route.limit === "newsletter"
               ? json({ error: "rate_limited", message }, 429, headers)
               : fail(429, message, headers);
           return finish(response, requestId, log, method, routeName, started);

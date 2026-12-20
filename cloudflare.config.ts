@@ -71,6 +71,7 @@ export default defineConfig((ctx) => {
         RL_PAYMENTS: bindings.rateLimit({ namespace: staging ? "2102" : "1102", simple: { limit: 20, period: 60 } }),
         RL_IMAGES: bindings.rateLimit({ namespace: staging ? "2103" : "1103", simple: { limit: 30, period: 60 } }),
         RL_EMAILS: bindings.rateLimit({ namespace: staging ? "2104" : "1104", simple: { limit: 120, period: 60 } }),
+        RL_NEWSLETTER: bindings.rateLimit({ namespace: staging ? "2105" : "1105", simple: { limit: 10, period: 60 } }),
 
         // Secretos opcionales: se crean con `bunx cf workers secrets update NOMBRE`.
         SUPABASE_SERVICE_ROLE_KEY: withSecrets ? bindings.secret() : undefined,
