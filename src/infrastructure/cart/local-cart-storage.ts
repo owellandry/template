@@ -14,6 +14,7 @@ export function createLocalCartStorage(): CartStorage {
           (line) =>
             !!line &&
             typeof line.productId === "string" &&
+            (line.variantId === undefined || line.variantId === null || typeof line.variantId === "string") &&
             Number.isInteger(line.qty) &&
             line.qty >= 1 &&
             line.qty <= 20,
