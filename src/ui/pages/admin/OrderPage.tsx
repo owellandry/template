@@ -132,11 +132,11 @@ export function OrderPage() {
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Pieza</th>
-                  <th>SKU · Taller</th>
-                  <th>Qty</th>
-                  <th>Precio</th>
-                  <th>Coste</th>
+                  <th scope="col">Pieza</th>
+                  <th scope="col">SKU · Taller</th>
+                  <th scope="col">Qty</th>
+                  <th scope="col">Precio</th>
+                  <th scope="col">Coste</th>
                 </tr>
               </thead>
               <tbody>
@@ -191,7 +191,7 @@ export function OrderPage() {
               <input value={ref} onChange={(event) => setRef(event.target.value)} placeholder={order.number} />
             </Fieldless>
           </div>
-          {error ? <p className="form-error">{error}</p> : null}
+          {error ? <p className="form-error" role="alert">{error}</p> : null}
           <div className="form-actions">
             {upcoming ? (
               <button

@@ -17,16 +17,21 @@ export function AdminShell() {
 
   return (
     <div className="backoffice">
-      <aside className="rail">
+      <aside className="rail" aria-label="Panel">
         <Link className="brand rail-brand" to="/admin">
           {brand.name}
         </Link>
         <p className="rail-kicker">Panel</p>
-        <nav>
+        <nav aria-label="Secciones del panel">
           {links.map(([path, label]) => (
             <NavLink key={path} to={path} end={path === "/admin"}>
               {label}
-              {path === "/admin/pedidos" && pending > 0 ? <em>{pending}</em> : null}
+              {path === "/admin/pedidos" && pending > 0 ? (
+                <>
+                  <em aria-hidden="true">{pending}</em>
+                  <span className="sr-only">{pending} pendientes</span>
+                </>
+              ) : null}
             </NavLink>
           ))}
           <Link to="/">Ver la tienda</Link>
@@ -40,13 +45,13 @@ export function AdminShell() {
           </button>
         </div>
       </aside>
-      <div className="admin-main">
+      <main className="admin-main" id="contenido" tabIndex={-1}>
         <div className="admin-wrap">
-          <Suspense fallback={<p className="boot">Abriendo…</p>}>
+          <Suspense fallback={<p className="boot" role="status">Abriendo…</p>}>
             <Outlet />
           </Suspense>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -137,6 +137,16 @@ El IBAN, el titular, los métodos de pago activos (transferencia y/o contra entr
 
 Por defecto el envío son 4,90 € y es gratis desde 50 €. Son la única fuente: `src/domain/pricing/pricing.ts` lee de la configuración instalada y, con Supabase, `place_order` lee de `shop_settings`; el asistente escribe los mismos valores en los dos sitios.
 
+### Contenido, legal y presencia
+
+- **Páginas legales** (`/legal/terminos`, `privacidad`, `cookies`, `aviso-legal`, `devoluciones`): plantillas en español para una tienda en España (LSSI, RGPD, desistimiento de 14 días), con el nombre y el correo de la marca. Los datos fiscales opcionales (razón social, NIF/CIF y dirección) se piden en el paso «Marca» de `/setup`. **Son plantillas: que las revise un profesional antes de publicar.**
+- **Cookies**: banner con aceptar, rechazar y configurar. La elección se guarda en `localStorage` con versión (`casa-lote-consent`). Cualquier código no esencial (analítica) debe preguntar antes con `hasConsent("analytics")` de `src/application/consent/consent-store.ts`.
+- **SEO**: `useSeo` pone título, descripción, canonical, Open Graph, Twitter y JSON-LD por ruta; la ficha de producto añade el JSON-LD de producto y el layout el de organización. `public/robots.txt` bloquea `/admin` y `/setup`. El `sitemap.xml` lo genera `buildSitemap` (`src/domain/seo/sitemap.ts`); el Worker debe servirlo, ver `docs/contracts/sitemap.md`.
+- **Newsletter**: formulario en el pie con casilla de consentimiento explícito. En demo se guarda en el navegador; con Supabase, en `newsletter_subscribers` (alta anónima, lectura solo admin). El doble opt-in queda pendiente porque necesita enviar emails.
+- **i18n**: diccionario `es` y función `t` en `src/ui/i18n/`; el selector de idioma solo aparece si hay más de un idioma registrado. Hoy solo el layout de la tienda y las páginas nuevas usan `t`.
+- **PWA**: `manifest.webmanifest` e iconos (`node scripts/generate-icons.mjs` los regenera). El service worker (`public/sw.js`, solo en producción) únicamente cachea `/assets/*`; no toca `/api`, `/admin`, `/setup` ni las páginas.
+- **Accesibilidad**: ver `docs/a11y.md`.
+
 ## Estructura
 
 Arquitectura hexagonal con módulos pequeños, divididos por concepto:

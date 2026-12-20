@@ -101,7 +101,7 @@ export function SetupPage() {
             <span>{saved.completedAt ? new Date(saved.completedAt).toLocaleString("es-ES") : "—"}</span>
           </div>
         </dl>
-        {error ? <p className="form-error">{error}</p> : null}
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
         <div className="setup-actions">
           {import.meta.env.DEV ? (
             <button
@@ -243,7 +243,7 @@ export function SetupPage() {
       {step === "review" ? (
         <ReviewStep config={config} source={source} adminEmail={admin.skip ? null : admin.email.trim() || null} />
       ) : null}
-      {error ? <p className="form-error">{error}</p> : null}
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="setup-actions">
         {safeIndex > 0 ? (
           <button className="btn" type="button" disabled={busy} onClick={back}>
@@ -281,7 +281,7 @@ function SetupFrame({
         </Link>
         <span className="setup-step-label">{label}</span>
       </header>
-      <main className="setup-card">
+      <main className="setup-card" id="contenido" tabIndex={-1}>
         <div className="setup-progress" aria-hidden="true">
           <span style={{ width: `${progress}%` }} />
         </div>

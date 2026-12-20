@@ -46,7 +46,7 @@ export function LoginPage() {
             Demo: cualquier correo y la clave <code>{demoPassword}</code>.
           </p>
         ) : null}
-        {error ? <p className="form-error">{error}</p> : null}
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
         <button className="btn solid" type="submit" disabled={pending || !ready}>
           {pending ? "Entrando…" : "Entrar"}
         </button>
