@@ -11,6 +11,7 @@ import { createRouter, dispatch, type AppDeps, type Handler, type Route } from "
 import { withApiSecurity } from "./security";
 import { handleSetup } from "./setup-api";
 import { fail } from "./http";
+import { publicConfigEndpoint } from "./public-config";
 import { robotsEndpoint, sitemapEndpoint } from "./sitemap-api";
 
 export type { Env } from "./env";
@@ -33,6 +34,7 @@ const SETUP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 /** Tabla de rutas de la API. Cada módulo exporta su handler; aquí solo se enlazan. */
 export const routes: Route[] = [
   { method: "GET", path: "/api/health", handler: healthEndpoint },
+  { method: "GET", path: "/api/public-config", handler: publicConfigEndpoint },
   ...SETUP_METHODS.flatMap((method) => [
     { method, path: "/api/setup", handler: setupHandler, limit: "setup" as const },
     { method, path: "/api/setup/*", handler: setupHandler, limit: "setup" as const },
