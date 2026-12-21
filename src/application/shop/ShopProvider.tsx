@@ -120,6 +120,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     settings,
     coupon,
     payment,
+    customer: backend.customer,
     cart,
     isAdmin,
     email,

@@ -962,3 +962,6 @@ textarea { min-height: 110px; resize: vertical; }
 .image-editor .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
 .variant-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; gap: 8px; align-items: end; margin-bottom: 8px; }
 @media (max-width: 760px) { .variant-row { grid-template-columns: 1fr 1fr; } }
+
+/* Cuenta de cliente */
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
