@@ -1463,3 +1463,297 @@ begin
   end if;
 end;
 $$;
+
+
+-- ---------------------------------------------------------------------------
+-- Fase 3 · gestión del panel: piezas archivadas, tema, roles y auditoría.
+-- Todo idempotente: se puede ejecutar de nuevo sin romper nada.
+-- ---------------------------------------------------------------------------
+
+-- Piezas archivadas (distinto de ocultas: `archived` las saca también del listado del panel) y tema de la tienda.
+alter table public.products add column if not exists archived boolean not null default false;
+alter table public.shop_settings add column if not exists theme jsonb;
+
+-- Roles: super_admin puede cambiar roles; admin gestiona la tienda; customer es un cliente.
+alter table public.profiles drop constraint if exists profiles_role;
+alter table public.profiles add constraint profiles_role check (role in ('super_admin', 'admin', 'customer'));
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role in ('admin', 'super_admin')
+  );
+$$;
+
+create or replace function public.is_super_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'super_admin'
+  );
+$$;
+
+-- Instalaciones anteriores: el primer admin (el más antiguo) pasa a ser super_admin si aún no hay ninguno.
+update public.profiles
+set role = 'super_admin'
+where id = (select id from public.profiles where role = 'admin' order by created_at, id limit 1)
+  and not exists (select 1 from public.profiles where role = 'super_admin');
+
+-- El primer admin reclamado es super_admin. Idempotente: si quien llama ya es super_admin, devuelve true
+-- (así se puede repetir el paso del asistente tras un fallo a medias). Con otro admin ya creado, rechaza.
+create or replace function public.claim_first_admin()
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Inicia sesión antes de reclamar el administrador.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('casa_lote_claim_first_admin'));
+
+  if exists (select 1 from public.profiles where role in ('admin', 'super_admin')) then
+    if exists (select 1 from public.profiles where id = auth.uid() and role = 'super_admin') then
+      return true;
+    end if;
+    raise exception 'Ya existe un administrador en este proyecto.';
+  end if;
+
+  insert into public.profiles (id, role) values (auth.uid(), 'super_admin')
+  on conflict (id) do update set role = 'super_admin';
+  return true;
+end;
+$$;
+
+-- Cambia el rol de un usuario. Solo un super_admin, y siempre tiene que quedar al menos uno.
+create or replace function public.set_user_role(p_user_id uuid, p_role text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null or not public.is_super_admin() then
+    raise exception 'Solo un super admin puede cambiar roles.';
+  end if;
+  if p_role is null or p_role not in ('super_admin', 'admin', 'customer') then
+    raise exception 'Ese rol no existe.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('casa_lote_set_user_role'));
+
+  if not exists (select 1 from public.profiles where id = p_user_id) then
+    raise exception 'Ese usuario no existe.';
+  end if;
+  if p_role <> 'super_admin'
+     and exists (select 1 from public.profiles where id = p_user_id and role = 'super_admin')
+     and not exists (select 1 from public.profiles where role = 'super_admin' and id <> p_user_id) then
+    raise exception 'Tiene que quedar al menos un super admin.';
+  end if;
+
+  update public.profiles set role = p_role where id = p_user_id;
+end;
+$$;
+
+-- Promueve (o degrada) por correo. El usuario tiene que haberse registrado antes (Supabase Auth o registro de cliente).
+create or replace function public.set_user_role_by_email(p_email text, p_role text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+  v_created timestamptz;
+begin
+  if auth.uid() is null or not public.is_super_admin() then
+    raise exception 'Solo un super admin puede cambiar roles.';
+  end if;
+  select id into v_id from auth.users where lower(email) = lower(btrim(p_email)) limit 1;
+  if v_id is null then
+    raise exception 'No hay ningún usuario registrado con ese correo.';
+  end if;
+  insert into public.profiles (id, role) values (v_id, 'customer') on conflict (id) do nothing;
+  perform public.set_user_role(v_id, p_role);
+  select created_at into v_created from public.profiles where id = v_id;
+  return jsonb_build_object('id', v_id, 'email', lower(btrim(p_email)), 'role', p_role, 'created_at', v_created);
+end;
+$$;
+
+-- Perfiles con rol de administración, con su correo. Solo lo ve un admin.
+create or replace function public.list_team()
+returns table (id uuid, email text, role text, created_at timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Solo un administrador puede ver el equipo.';
+  end if;
+  return query
+    select p.id, u.email::text, p.role, p.created_at
+    from public.profiles p
+    join auth.users u on u.id = p.id
+    where p.role in ('super_admin', 'admin')
+    order by (p.role = 'super_admin') desc, u.email;
+end;
+$$;
+
+revoke all on function public.is_super_admin() from public, anon, authenticated;
+revoke all on function public.set_user_role(uuid, text) from public, anon, authenticated;
+revoke all on function public.set_user_role_by_email(text, text) from public, anon, authenticated;
+revoke all on function public.list_team() from public, anon, authenticated;
+grant execute on function public.is_super_admin() to authenticated;
+grant execute on function public.set_user_role(uuid, text) to authenticated;
+grant execute on function public.set_user_role_by_email(text, text) to authenticated;
+grant execute on function public.list_team() to authenticated;
+
+-- Auditoría: quién cambió qué. La rellenan triggers (security definer); nadie escribe a mano.
+create table if not exists public.audit_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  actor_id uuid,
+  actor text not null default 'sistema',
+  action text not null,
+  entity text not null,
+  entity_id text not null,
+  label text not null default '',
+  diff jsonb not null default '{}'::jsonb,
+  constraint audit_log_action check (action in ('create', 'update', 'delete')),
+  constraint audit_log_entity check (entity in ('product', 'supplier', 'coupon', 'settings', 'profile'))
+);
+create index if not exists audit_log_at_idx on public.audit_log (at desc);
+create index if not exists audit_log_entity_idx on public.audit_log (entity, at desc);
+
+alter table public.audit_log enable row level security;
+
+drop policy if exists "admin lee la auditoria" on public.audit_log;
+create policy "admin lee la auditoria" on public.audit_log
+  for select to authenticated
+  using (public.is_admin());
+
+revoke all on public.audit_log from anon, authenticated;
+grant select on public.audit_log to authenticated;
+
+-- Argumentos del trigger: entidad y columna que hace de nombre legible.
+-- El diff es un resumen: campo -> [antes, después] en cambios, campo -> valor en altas y bajas (máx. 12 campos, 80 caracteres).
+create or replace function public.casa_lote_audit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_entity text := tg_argv[0];
+  v_label_col text := tg_argv[1];
+  v_old jsonb;
+  v_new jsonb;
+  v_row jsonb;
+  v_diff jsonb := '{}'::jsonb;
+  v_key text;
+  v_keys text[];
+  v_action text;
+  v_actor text;
+  v_label text;
+  v_count integer := 0;
+  v_ignore text[] := array['id', 'created_at', 'updated_at', 'description', 'images', 'image_url'];
+begin
+  if tg_op = 'INSERT' then
+    v_action := 'create'; v_new := to_jsonb(new); v_row := v_new;
+  elsif tg_op = 'UPDATE' then
+    v_action := 'update'; v_old := to_jsonb(old); v_new := to_jsonb(new); v_row := v_new;
+  else
+    v_action := 'delete'; v_old := to_jsonb(old); v_row := v_old;
+  end if;
+
+  select array_agg(k) into v_keys from jsonb_object_keys(v_row) as k;
+  if v_entity = 'profile' then
+    v_keys := array['role'];
+  end if;
+
+  foreach v_key in array coalesce(v_keys, array[]::text[]) loop
+    continue when v_key = any(v_ignore);
+    exit when v_count >= 12;
+    if tg_op = 'UPDATE' then
+      continue when (v_old -> v_key) is not distinct from (v_new -> v_key);
+      v_diff := v_diff || jsonb_build_object(
+        v_key, jsonb_build_array(left(coalesce(v_old ->> v_key, '—'), 80), left(coalesce(v_new ->> v_key, '—'), 80))
+      );
+    else
+      v_diff := v_diff || jsonb_build_object(v_key, left(coalesce(v_row ->> v_key, '—'), 80));
+    end if;
+    v_count := v_count + 1;
+  end loop;
+
+  if tg_op = 'UPDATE' and v_diff = '{}'::jsonb then
+    return new;
+  end if;
+
+  select email into v_actor from auth.users where id = auth.uid();
+  if v_entity = 'profile' then
+    select email into v_label from auth.users where id = (v_row ->> 'id')::uuid;
+  elsif v_entity = 'settings' then
+    v_label := 'Ajustes de la tienda';
+  else
+    v_label := v_row ->> v_label_col;
+  end if;
+
+  insert into public.audit_log (actor_id, actor, action, entity, entity_id, label, diff)
+  values (auth.uid(), coalesce(v_actor, 'sistema'), v_action, v_entity, coalesce(v_row ->> 'id', ''), coalesce(v_label, ''), v_diff);
+
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.casa_lote_audit() from public, anon, authenticated;
+
+drop trigger if exists casa_lote_audit_products on public.products;
+create trigger casa_lote_audit_products
+  after insert or update or delete on public.products
+  for each row execute function public.casa_lote_audit('product', 'name');
+
+drop trigger if exists casa_lote_audit_suppliers on public.suppliers;
+create trigger casa_lote_audit_suppliers
+  after insert or update or delete on public.suppliers
+  for each row execute function public.casa_lote_audit('supplier', 'name');
+
+drop trigger if exists casa_lote_audit_coupons on public.coupons;
+create trigger casa_lote_audit_coupons
+  after insert or update or delete on public.coupons
+  for each row execute function public.casa_lote_audit('coupon', 'code');
+
+drop trigger if exists casa_lote_audit_settings on public.shop_settings;
+create trigger casa_lote_audit_settings
+  after insert or update on public.shop_settings
+  for each row execute function public.casa_lote_audit('settings', 'currency');
+
+-- Solo cambios de rol (no cada alta de cliente).
+drop trigger if exists casa_lote_audit_profiles_insert on public.profiles;
+create trigger casa_lote_audit_profiles_insert
+  after insert on public.profiles
+  for each row when (new.role <> 'customer')
+  execute function public.casa_lote_audit('profile', 'id');
+
+drop trigger if exists casa_lote_audit_profiles_update on public.profiles;
+create trigger casa_lote_audit_profiles_update
+  after update on public.profiles
+  for each row when (old.role is distinct from new.role)
+  execute function public.casa_lote_audit('profile', 'id');

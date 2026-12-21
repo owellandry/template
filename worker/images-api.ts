@@ -1,3 +1,4 @@
+import { isAdminJwt } from "./admin-auth";
 import { fail, json, sameOrigin } from "./http";
 import { imageKey, isImageKey, MAX_IMAGE_BYTES, validateImage } from "./images";
 import type { RouteContext } from "./router";
@@ -7,18 +8,7 @@ import { resolveSupabase } from "./supabase";
 export async function isAdminToken(ctx: RouteContext, token: string): Promise<boolean> {
   const target = await resolveSupabase(ctx.env);
   if (!target) return false;
-  const headers = { apikey: target.anonKey, authorization: `Bearer ${token}` };
-  const userResponse = await ctx.fetchFn(`${target.url}/auth/v1/user`, { headers });
-  if (!userResponse.ok) return false;
-  const user = (await userResponse.json()) as { id?: string };
-  if (!user.id || !/^[0-9a-f-]{36}$/i.test(user.id)) return false;
-  const profileResponse = await ctx.fetchFn(
-    `${target.url}/rest/v1/profiles?select=role&id=eq.${user.id}&limit=1`,
-    { headers },
-  );
-  if (!profileResponse.ok) return false;
-  const rows = (await profileResponse.json()) as Array<{ role?: string }>;
-  return rows[0]?.role === "admin";
+  return isAdminJwt(target, ctx.fetchFn, token);
 }
 
 /** POST /api/images: cuerpo = bytes de la imagen. Solo admin. Devuelve {key, url}. */

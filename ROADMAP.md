@@ -46,7 +46,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Semilla opcional** en modo demo: cargar los datos de ejemplo o arrancar la tienda vacía · S · medio
 - [x] **Borrador de instalación**: poder salir y retomarla (localStorage, sin token ni claves) · S · medio
 - [x] **Migraciones de setup**: campo `version` y `migrateSetup` en el dominio (v1 → v2) · M · alto
-- [ ] **Reconfigurar / reparar** desde Ajustes (con protección), para no quedarse bloqueado en producción · M · alto
+- [x] **Reconfigurar / reparar** desde Ajustes (con protección), para no quedarse bloqueado en producción · M · alto — `PUT /api/setup/config` (JWT de admin, o token en demo) y confirmación explícita para cambiar de backend
 
 ## Fase 2 · Tienda
 
@@ -78,23 +78,23 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Cancelar pedido y reembolso** (motivo obligatorio, seguimiento editable) · M · medio — marcar reembolsado no mueve dinero: se devuelve a mano o desde Stripe
 - [x] **Albarán / factura** imprimible (datos fiscales, IVA con redondeo por línea, numeración correlativa en servidor) · L · alto — sin Veri*factu (Fase 5)
 - [x] **Enviar el pedido al proveedor** desde la app (email por el Worker; reenvío de emails al cliente) · M · alto — sin probar con Resend ni Supabase reales
-- [ ] **Productos**: duplicar, archivar, edición masiva, subida de imagen · M · medio
+- [x] **Productos**: duplicar, archivar, edición masiva, subida de imagen · M · medio
 - [x] **Proveedores**: histórico por proveedor, plazo real, pedidos asociados · M · medio
 - [x] **Clientes**: listado agregado desde pedidos y su historial (`/admin/clientes`) · M · medio
-- [ ] **Informes**: ventas, margen, top piezas, gráficas por mes · L · alto
-- [ ] **Gestión de admins y roles** desde el panel (super admin, admin, cliente) · M · medio
-- [ ] **Editor de tema desde el panel**: header, navbar, footer, colores y tipografía sobre componentes prehechos · L · alto
-- [ ] **Auditoría** de cambios del panel · M · bajo
+- [x] **Informes**: ventas, margen, top piezas, gráficas por mes · L · alto
+- [x] **Gestión de admins y roles** desde el panel (super admin, admin, cliente) · M · medio — el alta de cuentas sigue en Supabase Auth o en el registro de cliente; aquí solo se promueve por correo
+- [x] **Editor de tema desde el panel**: header, navbar, footer, colores y tipografía sobre componentes prehechos · L · alto — 3 variantes de cabecera y de pie, 5 pares de fuentes y contraste AA validado
+- [x] **Auditoría** de cambios del panel · M · bajo
 - [x] **Notificaciones en tiempo real** de pedidos nuevos (Supabase Realtime; evento `storage` en demo) · M · medio — sin probar contra Supabase real
-- [ ] **Ajustes completos**: marca, IBAN, envío, pagos, datos, backups, reset demo · M · alto
-- [ ] **Exportar / importar respaldo** de datos · M · medio
-- [ ] **Command palette** y atajos (opcional) · M · bajo
+- [x] **Ajustes completos**: marca, IBAN, envío, pagos, datos, backups, reset demo · M · alto
+- [x] **Exportar / importar respaldo** de datos · M · medio — con Supabase los pedidos se exportan pero no se importan
+- [x] **Command palette** y atajos (opcional) · M · bajo
 
 ## Fase 4 · Plataforma Cloudflare
 
 - [x] **API en el Worker**: router modular, setup, pagos (Stripe), emails, imágenes, sitemap y health · L · crítico
 - [x] **KV o D1** para la configuración del despliegue (KV) · M · crítico
-- [x] **R2** para imágenes de producto · M · alto — API en el Worker; falta usarla desde el formulario de producto del panel
+- [x] **R2** para imágenes de producto · M · alto — API en el Worker; el formulario de producto la usa si está activada y, si no, Supabase Storage
 - [x] **Queues / Cron** para emails, recordatorios y limpieza · M · medio
 - [x] **Rate limiting**: binding de Cloudflare con caída a memoria (setup, pagos, imágenes, emails) y límite de intentos en `lookup_order` · S · alto
 - [x] **Cabeceras de seguridad y CSP** en el Worker y en `public/_headers` · S · alto
@@ -150,7 +150,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - El rate limit del Worker es en memoria (por isolate), no global: usar el binding de rate limit de Cloudflare si hace falta.
 - `claim_first_admin` deja una ventana entre ejecutar el esquema e instalar: hasta que hay un admin, cualquier usuario registrado puede reclamarlo.
 - KV no tiene escritura condicional: dos instalaciones simultáneas podrían pisarse (el token lo hace improbable).
-- Los ajustes de envío, moneda y pago no se pueden editar tras instalar (falta la pantalla en Ajustes).
+- ~~Los ajustes de envío, moneda y pago no se pueden editar tras instalar.~~ Ya se editan en Ajustes.
 
 ## Decisiones pendientes
 

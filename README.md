@@ -22,11 +22,13 @@ La **pasarela de pago todavía no se toca**: el cobro es manual (transferencia o
 
 La app se reparte en tres perfiles:
 
-- **Super admin (desarrollador)**: hace la instalación en `/setup`, conecta los datos y entrega la web lista.
-- **Admin (quien vende)**: gestiona la tienda desde el panel: catálogo, proveedores, pedidos, ajustes y la personalización del sitio.
+- **Super admin (`super_admin`)**: hace la instalación en `/setup`, conecta los datos y gestiona el equipo (`/admin/equipo`): es el único que cambia roles.
+- **Admin (`admin`)**: gestiona la tienda desde el panel: catálogo, proveedores, pedidos, ajustes y la personalización del sitio.
 - **Cliente (comprador)**: usa la tienda pública, compra y sigue su pedido.
 
-El super admin deja todo instalado, el admin lo ajusta y vende, y el cliente solo ve la web. Los componentes de la interfaz (header, navbar, footer, colores, tipografía) están pensados para personalizarse desde el panel; eso está en el roadmap.
+El super admin deja todo instalado, el admin lo ajusta y vende, y el cliente solo ve la web. La apariencia (colores, tipografía, bordes, cabecera, pie y anuncio) se edita en Ajustes → Apariencia. El primer admin que reclama el proyecto (`claim_first_admin`) es `super_admin`; en instalaciones anteriores el admin más antiguo se promueve al volver a ejecutar el esquema.
+
+**Alta de usuarios.** Las cuentas se crean en Supabase Auth (Authentication → Users) o con el registro de cliente de la tienda. En `/admin/equipo` un super admin solo *promueve* por correo a una cuenta que ya existe (RPC `set_user_role_by_email`) o cambia el rol de un perfil (`set_user_role`); siempre queda al menos un super admin. En la demo la lista de equipo es simulada.
 
 ## Probarla
 
@@ -63,7 +65,7 @@ Si prefieres no crearlo desde el asistente (casilla «Prefiero crear el administ
 
 ```sql
 update public.profiles
-set role = 'admin'
+set role = 'super_admin'
 where id = (select id from auth.users where email = 'tu@correo.com');
 
 insert into public.shop_settings (id, currency, shipping_cents, free_shipping_from_cents, transfer_enabled, cod_enabled)
@@ -117,6 +119,7 @@ En desarrollo, `bun run dev` usa un KV local simulado. Copia `.dev.vars.example`
 - `POST /api/setup/verify`: comprueba el token sin instalar.
 - `POST /api/setup`: instala. Valida todo en el servidor y responde **409** si ya hay instalación, **401** con un token incorrecto y **429** tras demasiados intentos.
 - `POST /api/setup/reset`: solo con `bun run dev` (`DEV_MODE`); en producción responde 403.
+- `PUT /api/setup/config`: edita la configuración ya instalada (marca, envío, moneda, pagos) desde Ajustes. Con Supabase exige `Authorization: Bearer <JWT de un admin>` (se valida contra Supabase Auth y `profiles`); en modo demo, donde no hay cuentas, pide el `SETUP_TOKEN` en el cuerpo (`token`). Cambiar el backend (modo, URL o clave) solo se acepta con `confirmBackendChange: true`; si no, responde **409** (`backend_change_requires_confirmation`).
 - `GET /api/health`.
 
 Las respuestas de la API llevan cabeceras de seguridad y CSP, y `public/_headers` aplica la CSP de la web (permite `https://*.supabase.co`, `wss://*.supabase.co` y las fuentes de Google). Si usas un dominio propio de Supabase, añádelo a `connect-src` en `worker/security.ts` y en `public/_headers`. El límite de intentos del Worker es en memoria, por IP y por isolate: frena la fuerza bruta casual; para un límite global, usa el binding de rate limit de Cloudflare.
@@ -171,6 +174,18 @@ Si ya tenías Supabase instalado, vuelve a ejecutar `supabase/schema.sql` (es id
 El IBAN, el titular, los métodos de pago activos (transferencia y/o contra entrega, al menos uno), la moneda y el envío se eligen en `/setup`. El IBAN se valida con el checksum mod-97.
 
 Por defecto el envío son 4,90 € y es gratis desde 50 €. Son la única fuente: `src/domain/pricing/pricing.ts` lee de la configuración instalada y, con Supabase, `place_order` lee de `shop_settings`; el asistente escribe los mismos valores en los dos sitios.
+
+### Panel: gestión y personalización (Fase 3)
+
+Si ya tenías Supabase, vuelve a ejecutar `supabase/schema.sql` (idempotente): añade `products.archived`, `shop_settings.theme`, el rol `super_admin`, las RPC `set_user_role`, `set_user_role_by_email` y `list_team`, y la tabla `audit_log` con sus triggers.
+
+- **Piezas** (`/admin/productos`): duplicar (la copia nace oculta), archivar/desarchivar (el listado enseña las activas por defecto; archivada no es lo mismo que oculta) y edición masiva (precio en %, categoría, visibilidad, proveedor). La subida de fotos usa R2 (`POST /api/images`) si el Worker lo tiene activado y, si no, Supabase Storage.
+- **Informes** (`/admin/informes`): ventas, pedidos, ticket medio y margen por mes, top piezas por unidades y margen, y ventas por proveedor, con filtro de fechas. Las gráficas son SVG propio y cada una lleva su tabla. Cuentan los pedidos vivos (sin cancelados ni reembolsados).
+- **Equipo** (`/admin/equipo`) y **auditoría** (`/admin/auditoria`): ver arriba los roles. La auditoría la rellenan triggers en `products`, `suppliers`, `coupons`, `shop_settings` y en el rol de `profiles`; en la demo la escribe la app en `localStorage` (últimos 500 cambios).
+- **Ajustes** (`/admin/ajustes?seccion=…`): marca y datos fiscales, envío (moneda, tarifa base y por zona), pagos (IBAN validado, contra entrega, tarjeta), datos (probar conexión y cambiar de backend con doble confirmación), apariencia y respaldo. Con Supabase la moneda, el envío base y los pagos también se copian a `shop_settings` para que `place_order` los use.
+- **Apariencia**: el tema (`theme`, versionado) se guarda en `shop_settings` y se aplica al arrancar como variables CSS; las fuentes son pares de Google Fonts ya permitidos por la CSP. La vista previa es en vivo y no deja guardar colores que no lleguen a contraste AA (4,5:1).
+- **Respaldo**: exporta un JSON versionado (piezas, variantes, proveedores, cupones, ajustes y pedidos). Al importar se valida y se muestra una vista previa: en demo sustituye todo; con Supabase solo hace upsert de piezas, proveedores, cupones y ajustes (los pedidos no se importan).
+- **Paleta de comandos**: `Ctrl/Cmd + K` en el panel para ir a una página o buscar piezas y pedidos; `?` muestra los atajos.
 
 ### Contenido, legal y presencia
 

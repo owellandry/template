@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { brand } from "@/domain/shared/brand";
 import { useShop } from "@/application/shop/shop-context";
+import { CommandPalette } from "@/ui/components/CommandPalette";
 
 const links = [
   ["/admin", "Resumen"],
@@ -10,6 +11,9 @@ const links = [
   ["/admin/productos", "Piezas"],
   ["/admin/proveedores", "Proveedores"],
   ["/admin/cupones", "Cupones"],
+  ["/admin/informes", "Informes"],
+  ["/admin/equipo", "Equipo"],
+  ["/admin/auditoria", "Auditoría"],
   ["/admin/ajustes", "Ajustes"],
 ];
 
@@ -80,6 +84,9 @@ export function AdminShell() {
             </NavLink>
           ))}
           <Link to="/">Ver la tienda</Link>
+          <p className="muted" style={{ margin: "8px 12px", fontSize: "0.75rem" }}>
+            Ctrl/Cmd+K para buscar · ? atajos
+          </p>
         </nav>
         <div className="rail-account">
           <label className="check">
@@ -109,6 +116,7 @@ export function AdminShell() {
           </button>
         </div>
       ) : null}
+      <CommandPalette />
       <main className="admin-main" id="contenido" tabIndex={-1}>
         <div className="admin-wrap">
           <Suspense fallback={<p className="boot" role="status">Abriendo…</p>}>

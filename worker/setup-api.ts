@@ -1,4 +1,5 @@
 import {
+  backendChanged,
   isSetupComplete,
   migrateSetup,
   normalizeSetup,
@@ -6,6 +7,7 @@ import {
   SETUP_VERSION,
   type SetupConfig,
 } from "../src/domain/setup/setup-config";
+import { bearerToken, isAdminJwt } from "./admin-auth";
 import { timingSafeEqual } from "./crypto";
 import type { Env, KvStore } from "./env";
 import { clientKey, fail, json, readJsonBody, sameOrigin, tooMany } from "./http";
@@ -19,6 +21,8 @@ export type SetupDeps = {
   requests: RateLimiter;
   /** Límite de tokens fallidos por IP. */
   failures: RateLimiter;
+  /** fetch para validar el JWT del admin (por defecto, el global). */
+  fetch?: typeof fetch;
 };
 
 export { clientKey, json };
@@ -85,11 +89,11 @@ export async function handleSetup(request: Request, env: Env, deps: SetupDeps): 
   if (path !== "/api/setup" && !path.startsWith("/api/setup/")) return null;
 
   const route = path.slice("/api/setup".length) || "/";
-  const known = ["/", "/verify", "/reset"];
+  const known = ["/", "/verify", "/reset", "/config"];
   if (!known.includes(route)) return fail(404, "No existe esa ruta.");
 
   const method = request.method.toUpperCase();
-  const allowed = route === "/" ? ["GET", "POST"] : ["POST"];
+  const allowed = route === "/" ? ["GET", "POST"] : route === "/config" ? ["PUT"] : ["POST"];
   if (!allowed.includes(method)) {
     return fail(405, "Método no permitido.", { allow: allowed.join(", ") });
   }
@@ -97,7 +101,7 @@ export async function handleSetup(request: Request, env: Env, deps: SetupDeps): 
   const hit = deps.requests.hit(clientKey(request));
   if (!hit.allowed) return tooMany(hit.retryAfterSeconds);
 
-  if (method === "POST" && !sameOrigin(request)) return fail(403, "Origen no permitido.");
+  if ((method === "POST" || method === "PUT") && !sameOrigin(request)) return fail(403, "Origen no permitido.");
 
   const state = readiness(env);
   const kv = env.SETUP_KV;
@@ -121,6 +125,8 @@ export async function handleSetup(request: Request, env: Env, deps: SetupDeps): 
     await kv.delete(SETUP_KEY);
     return json({ ok: true });
   }
+
+  if (route === "/config") return updateConfig(request, env, deps, state);
 
   // /verify y POST /
   if (!state.ready || !kv) return fail(503, state.message ?? "El servidor no está listo para instalar.");
@@ -147,4 +153,62 @@ export async function handleSetup(request: Request, env: Env, deps: SetupDeps): 
   const saved: SetupConfig = { ...normalized, completedAt: deps.now().toISOString() };
   await kv.put(SETUP_KEY, JSON.stringify(saved));
   return json({ ok: true, config: saved }, 201);
+}
+
+/**
+ * PUT /api/setup/config: edita la configuración ya instalada (marca, envío, moneda, pagos).
+ * - Con Supabase, solo un admin autenticado (JWT de Supabase en `Authorization: Bearer`).
+ * - En modo demo no hay usuarios que autenticar: se exige el SETUP_TOKEN en el cuerpo (`token`).
+ * - Cambiar el backend (modo, URL o clave) solo se acepta con `confirmBackendChange: true`.
+ */
+async function updateConfig(
+  request: Request,
+  env: Env,
+  deps: SetupDeps,
+  state: { ready: boolean; message?: string },
+): Promise<Response> {
+  const kv = env.SETUP_KV;
+  if (!state.ready || !kv) return fail(503, state.message ?? "El servidor no está listo.");
+  const installed = await loadInstalled(kv);
+  if (!installed) return fail(409, "La tienda todavía no está instalada.", {}, "not_installed");
+
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.body;
+
+  if (installed.data.mode === "supabase") {
+    const token = bearerToken(request);
+    const url = (env.SUPABASE_URL || installed.data.url).replace(/\/+$/, "");
+    const anonKey = env.SUPABASE_ANON_KEY || installed.data.anonKey;
+    const fetchFn = deps.fetch ?? fetch;
+    let allowed = false;
+    try {
+      allowed = Boolean(token) && url !== "" && anonKey !== "" && (await isAdminJwt({ url, anonKey }, fetchFn, token as string));
+    } catch {
+      allowed = false;
+    }
+    if (!allowed) return fail(401, "Solo un administrador con sesión puede cambiar la configuración.");
+  } else {
+    const denied = await checkToken(request, env, body.token, deps);
+    if (denied) return denied;
+  }
+
+  const config = migrateSetup(body.config);
+  if (!config) return fail(400, "La configuración no es válida o es de una versión que no conozco.");
+  const normalized = normalizeSetup({ ...config, version: SETUP_VERSION });
+  const problem = setupProblem(normalized);
+  if (problem) return fail(400, problem);
+
+  if (backendChanged(installed, normalized) && body.confirmBackendChange !== true) {
+    return fail(
+      409,
+      "Cambiar el backend (datos de demo o Supabase, URL o clave) necesita confirmación explícita.",
+      {},
+      "backend_change_requires_confirmation",
+    );
+  }
+
+  const saved: SetupConfig = { ...normalized, completedAt: installed.completedAt };
+  await kv.put(SETUP_KEY, JSON.stringify(saved));
+  return json({ ok: true, config: saved });
 }
