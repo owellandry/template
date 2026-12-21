@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Field } from "@/ui/components/Field";
 import { StatusPill } from "@/ui/components/visuals";
-import { statusMeta, statusOrder } from "@/ui/labels";
+import { statusOrder } from "@/ui/labels";
 import { canRequestReturn, returnReasons } from "@/domain/order/returns";
+import { t } from "@/ui/i18n/i18n";
+import { returnReasonLabel, statusHint, statusLabel } from "@/ui/i18n/store-labels";
 import type { ReturnReason } from "@/domain/order/order";
 import { useShop } from "@/application/shop/shop-context";
 import { euros } from "@/domain/shared/money";
@@ -11,7 +13,7 @@ import { useTitle } from "@/ui/hooks/use-title";
 import type { PublicOrder } from "@/domain/order/order";
 
 export function TrackPage() {
-  useTitle("Seguimiento");
+  useTitle(t("track.title"));
   const { lookupOrder, requestReturn } = useShop();
   const [number, setNumber] = useState("");
   const [email, setEmail] = useState("");
@@ -34,7 +36,7 @@ export function TrackPage() {
       if (fresh) setOrder(fresh);
       setReturning(false);
     } catch (caught) {
-      setReturnError(caught instanceof Error ? caught.message : "No pude pedir la devolución.");
+      setReturnError(caught instanceof Error ? caught.message : t("track.returnError"));
     } finally {
       setPending(false);
     }
@@ -47,10 +49,10 @@ export function TrackPage() {
     setOrder(null);
     try {
       const found = await lookupOrder(number, email);
-      if (!found) setError("No encuentro un pedido con esos datos.");
+      if (!found) setError(t("track.notFound"));
       else setOrder(found);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "No pude buscar el pedido.");
+      setError(caught instanceof Error ? caught.message : t("track.searchError"));
     } finally {
       setPending(false);
     }
@@ -58,18 +60,24 @@ export function TrackPage() {
 
   return (
     <div className="wrap page narrow">
-      <p className="eyebrow">Seguimiento</p>
-      <h1>¿Dónde va tu pedido?</h1>
+      <p className="eyebrow">{t("track.title")}</p>
+      <h1>{t("track.heading")}</h1>
       <form className="stack" aria-busy={pending} onSubmit={(event) => void onSubmit(event)}>
-        <Field label="Número de pedido">
-          <input value={number} onChange={(event) => setNumber(event.target.value)} placeholder="CL-2612-1004" required />
+        <Field label={t("track.number")}>
+          <input
+            value={number}
+            onChange={(event) => setNumber(event.target.value)}
+            placeholder="CL-2612-1004"
+            autoComplete="off"
+            required
+          />
         </Field>
-        <Field label="Correo que pusiste al comprar">
-          <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+        <Field label={t("track.email")}>
+          <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
         </Field>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <button className="btn solid" type="submit" disabled={pending}>
-          {pending ? "Buscando…" : "Buscar"}
+          {pending ? t("track.searching") : t("track.search")}
         </button>
       </form>
       <div aria-live="polite">
@@ -83,13 +91,13 @@ export function TrackPage() {
             {formatDate(order.createdAt)} · {order.city} · {euros(order.totalCents)}
           </p>
           {order.status === "cancelado" ? (
-            <p>Este pedido está cancelado.</p>
+            <p>{t("track.cancelled")}</p>
           ) : order.status === "devolucion" || order.status === "reembolsado" ? null : (
             <ol className="timeline">
               {statusOrder.map((status) => (
                 <li key={status} className={status === order.status ? "on" : ""}>
-                  <strong>{statusMeta[status].label}</strong>
-                  <span>{statusMeta[status].hint}</span>
+                  <strong>{statusLabel(status)}</strong>
+                  <span>{statusHint(status)}</span>
                 </li>
               ))}
             </ol>
@@ -103,45 +111,49 @@ export function TrackPage() {
           </ul>
           {order.returnRequest ? (
             <div className="note-card">
-              <h3>Devolución</h3>
+              <h3>{t("track.return")}</h3>
               <p>
-                Motivo: {returnReasons[order.returnRequest.reason]} ·{" "}
+                {t("track.reason", { reason: returnReasonLabel(order.returnRequest.reason) })} ·{" "}
                 {order.returnRequest.status === "solicitada"
-                  ? "Pedida, la estamos revisando."
+                  ? t("track.returnRequested")
                   : order.returnRequest.status === "reembolsada"
-                    ? "Aceptada y reembolsada."
-                    : "Rechazada."}
+                    ? t("track.returnRefunded")
+                    : t("track.returnRejected")}
               </p>
               {order.returnRequest.note ? <p>{order.returnRequest.note}</p> : null}
             </div>
           ) : canRequestReturn(order.status) ? (
             returning ? (
               <form className="stack" onSubmit={(event) => void onReturn(event)}>
-                <Field label="Motivo">
+                <Field label={t("track.reasonLabel")}>
                   <select value={reason} onChange={(event) => setReason(event.target.value as ReturnReason)}>
-                    {Object.entries(returnReasons).map(([key, label]) => (
+                    {Object.keys(returnReasons).map((key) => (
                       <option key={key} value={key}>
-                        {label}
+                        {returnReasonLabel(key as ReturnReason)}
                       </option>
                     ))}
                   </select>
                 </Field>
-                <Field label="Cuéntanos más, si quieres">
+                <Field label={t("track.moreInfo")}>
                   <textarea value={comment} maxLength={500} onChange={(event) => setComment(event.target.value)} />
                 </Field>
-                {returnError ? <p className="form-error">{returnError}</p> : null}
+                {returnError ? (
+                  <p className="form-error" role="alert">
+                    {returnError}
+                  </p>
+                ) : null}
                 <div className="hero-actions">
                   <button className="btn solid" type="submit" disabled={pending}>
-                    {pending ? "Enviando…" : "Pedir la devolución"}
+                    {pending ? t("track.returnSending") : t("track.returnSubmit")}
                   </button>
                   <button className="btn" type="button" onClick={() => setReturning(false)}>
-                    Cancelar
+                    {t("track.cancel")}
                   </button>
                 </div>
               </form>
             ) : (
               <button className="btn" type="button" onClick={() => setReturning(true)}>
-                Quiero devolver este pedido
+                {t("track.returnStart")}
               </button>
             )
           ) : null}
