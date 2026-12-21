@@ -127,7 +127,8 @@ export function normalizeProduct(
     variants,
     leadDays: input.leadDays,
     supplierStock: input.supplierStock,
-    active: input.active,
+    active: input.archived ? false : input.active,
     featured: input.featured,
+    archived: input.archived === true,
   };
 }

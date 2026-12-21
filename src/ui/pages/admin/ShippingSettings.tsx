@@ -44,11 +44,10 @@ function RateFields({
   );
 }
 
-/** Tarifas de envío por zona, recogida en tienda y pago con tarjeta. Va dentro de Ajustes. */
+/** Tarifas de envío por zona y recogida en tienda. Va dentro de Ajustes (el pago con tarjeta está en «Pagos»). */
 export function ShippingSettings() {
   const { settings, saveSettings } = useShop();
   const [config, setConfig] = useState<ShippingConfig>(() => structuredClone(settings.shipping));
-  const [cardEnabled, setCardEnabled] = useState(settings.cardEnabled);
   // Claves estables para las filas de países: el nombre cambia mientras se escribe.
   const [countryKeys, setCountryKeys] = useState<string[]>(() => settings.shipping.countries.map(() => crypto.randomUUID()));
   const [message, setMessage] = useState("");
@@ -73,8 +72,8 @@ export function ShippingSettings() {
     try {
       const problem = shippingConfigProblem(config);
       if (problem) throw new Error(problem);
-      await saveSettings({ shipping: config, cardEnabled });
-      setMessage("Envíos y pago guardados.");
+      await saveSettings({ ...settings, shipping: config });
+      setMessage("Envíos guardados.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "No pude guardar los ajustes.");
     } finally {
@@ -84,7 +83,7 @@ export function ShippingSettings() {
 
   return (
     <section className="note-card stack">
-      <h2>Envíos y pago con tarjeta</h2>
+      <h2>Envíos por zona y recogida</h2>
       <p className="muted">
         La zona sale del código postal (Baleares 07, Canarias 35 y 38, Ceuta y Melilla 51 y 52) y del país. El servidor
         recalcula el envío al crear el pedido.
@@ -140,16 +139,11 @@ export function ShippingSettings() {
       <Field label="Cómo se llama en la tienda">
         <input value={config.pickupLabel} onChange={(event) => setConfig({ ...config, pickupLabel: event.target.value })} />
       </Field>
-      <h3>Tarjeta</h3>
-      <label className="check">
-        <input type="checkbox" checked={cardEnabled} onChange={(event) => setCardEnabled(event.target.checked)} />
-        Ofrecer pago con tarjeta (Stripe). Solo aparece en la tienda si el Worker tiene las claves de Stripe.
-      </label>
       {error ? <p className="form-error">{error}</p> : null}
       {message ? <p className="coupon-ok">{message}</p> : null}
       <div className="hero-actions">
         <button className="btn solid" type="button" disabled={pending} onClick={() => void save()}>
-          {pending ? "Guardando…" : "Guardar envíos y pago"}
+          {pending ? "Guardando…" : "Guardar envíos"}
         </button>
       </div>
     </section>

@@ -7,6 +7,7 @@ import { defaultShippingConfig, type ShippingConfig } from "@/domain/shipping/sh
 import type { Product } from "@/domain/product/product";
 import type { SeedMode } from "@/domain/setup/setup-config";
 import type { Supplier } from "@/domain/supplier/supplier";
+import type { ThemeConfig } from "@/domain/theme/theme";
 
 export const DEMO_VERSION = 2;
 
@@ -402,6 +403,7 @@ export function buildSeedOrders(): Order[] {
 export type DemoSettings = {
   shipping: ShippingConfig;
   cardEnabled: boolean;
+  theme?: ThemeConfig;
 };
 
 export type DemoDb = {

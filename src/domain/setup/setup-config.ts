@@ -232,6 +232,15 @@ export function setupProblem(config: SetupConfig): string | null {
   );
 }
 
+/** ¿Cambia el backend (modo de datos, URL o clave)? Eso exige confirmación explícita al editar. */
+export function backendChanged(before: SetupConfig, after: SetupConfig): boolean {
+  return (
+    before.data.mode !== after.data.mode ||
+    before.data.url !== after.data.url ||
+    before.data.anonKey !== after.data.anonKey
+  );
+}
+
 /** Quita espacios sobrantes antes de guardar. */
 export function normalizeSetup(config: SetupConfig): SetupConfig {
   return {

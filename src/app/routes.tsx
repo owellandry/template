@@ -46,6 +46,9 @@ const InvoicePage = chunk(() => import("@/ui/pages/admin/OrderDocumentPages"), "
 const CustomersPage = chunk(() => import("@/ui/pages/admin/CustomersPage"), "CustomersPage");
 const CustomerPage = chunk(() => import("@/ui/pages/admin/CustomersPage"), "CustomerPage");
 const CouponsPage = chunk(() => import("@/ui/pages/admin/CouponsPage"), "CouponsPage");
+const ReportsPage = chunk(() => import("@/ui/pages/admin/ReportsPage"), "ReportsPage");
+const TeamPage = chunk(() => import("@/ui/pages/admin/TeamPage"), "TeamPage");
+const AuditPage = chunk(() => import("@/ui/pages/admin/AuditPage"), "AuditPage");
 
 /** Rutas públicas: la tienda, envuelta en su layout. */
 export const publicRoutes: RouteObject[] = [
@@ -85,6 +88,9 @@ export const privateRoutes: RouteObject[] = [
       { path: "productos/:id", element: <ProductFormPage /> },
       { path: "proveedores", element: <SuppliersPage /> },
       { path: "cupones", element: <CouponsPage /> },
+      { path: "informes", element: <ReportsPage /> },
+      { path: "equipo", element: <TeamPage /> },
+      { path: "auditoria", element: <AuditPage /> },
       { path: "ajustes", element: <SettingsPage /> },
     ],
   },

@@ -45,6 +45,8 @@ type Draft = {
   supplierStock: SupplierStock;
   active: boolean;
   featured: boolean;
+  /** Se conserva al guardar: archivar y desarchivar se hace desde el listado. */
+  archived: boolean;
 };
 
 function blank(supplierId: string, leadDays: number): Draft {
@@ -66,6 +68,7 @@ function blank(supplierId: string, leadDays: number): Draft {
     supplierStock: "disponible",
     active: true,
     featured: false,
+    archived: false,
   };
 }
 
@@ -124,6 +127,7 @@ export function ProductFormPage() {
       supplierStock: product.supplierStock,
       active: product.active,
       featured: product.featured,
+      archived: product.archived === true,
     });
   }, [ready, creating, id, products, suppliers]);
 
@@ -178,6 +182,7 @@ export function ProductFormPage() {
         supplierStock: draft.supplierStock,
         active: draft.active,
         featured: draft.featured,
+        archived: draft.archived,
       };
       await saveProduct(input);
       navigate("/admin/productos");
