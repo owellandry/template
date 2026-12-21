@@ -98,8 +98,11 @@ export async function handleSetup(request: Request, env: Env, deps: SetupDeps): 
     return fail(405, "Método no permitido.", { allow: allowed.join(", ") });
   }
 
-  const hit = deps.requests.hit(clientKey(request));
-  if (!hit.allowed) return tooMany(hit.retryAfterSeconds);
+  // Leer el estado público (GET /api/setup) no se limita: la SPA lo pide en cada carga de página.
+  if (!(route === "/" && method === "GET")) {
+    const hit = deps.requests.hit(clientKey(request));
+    if (!hit.allowed) return tooMany(hit.retryAfterSeconds);
+  }
 
   if ((method === "POST" || method === "PUT") && !sameOrigin(request)) return fail(403, "Origen no permitido.");
 

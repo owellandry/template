@@ -82,23 +82,23 @@ export function SetupPage() {
         </div>
         <dl className="setup-summary">
           <div className="setup-summary-row">
-            <span>Tienda</span>
-            <span>{saved.brand.name}</span>
+            <dt>Tienda</dt>
+            <dd>{saved.brand.name}</dd>
           </div>
           <div className="setup-summary-row">
-            <span>Envío</span>
-            <span>
+            <dt>Envío</dt>
+            <dd>
               {formatMoney(saved.shop.shippingCents, saved.shop.currency)}, gratis desde{" "}
               {formatMoney(saved.shop.freeShippingFromCents, saved.shop.currency)}
-            </span>
+            </dd>
           </div>
           <div className="setup-summary-row">
-            <span>Datos</span>
-            <span>{saved.data.mode === "demo" ? "Demo (este navegador)" : saved.data.url}</span>
+            <dt>Datos</dt>
+            <dd>{saved.data.mode === "demo" ? "Demo (este navegador)" : saved.data.url}</dd>
           </div>
           <div className="setup-summary-row">
-            <span>Instalada</span>
-            <span>{saved.completedAt ? new Date(saved.completedAt).toLocaleString("es-ES") : "—"}</span>
+            <dt>Instalada</dt>
+            <dd>{saved.completedAt ? new Date(saved.completedAt).toLocaleString("es-ES") : "—"}</dd>
           </div>
         </dl>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
