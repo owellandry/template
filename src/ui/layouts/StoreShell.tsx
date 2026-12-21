@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { brand } from "@/domain/shared/brand";
+import { useCustomer } from "@/application/customer/customer-context";
 import { useShop } from "@/application/shop/shop-context";
 import { organizationJsonLd } from "@/domain/seo/json-ld";
 import { legalLinks, legalPath } from "@/domain/legal/legal-pages";
@@ -9,10 +10,12 @@ import { LanguageSelector } from "@/ui/components/LanguageSelector";
 import { NewsletterForm } from "@/ui/components/NewsletterForm";
 import { t } from "@/ui/i18n/i18n";
 import { useJsonLd } from "@/ui/seo/use-seo";
+import { startAnalytics } from "@/infrastructure/analytics/cloudflare-analytics";
 
 export function StoreShell() {
   const { cart, mode, error, settings } = useShop();
   const theme = settings.theme;
+  const { session } = useCustomer();
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const count = cart.reduce((sum, line) => sum + line.qty, 0);
@@ -24,6 +27,9 @@ export function StoreShell() {
       window.location.origin,
     ),
   );
+
+  // Cloudflare Web Analytics: solo con consentimiento, y se quita si se revoca.
+  useEffect(() => startAnalytics(), []);
 
   useEffect(() => {
     setOpen(false);
@@ -52,6 +58,10 @@ export function StoreShell() {
           <nav id="nav-principal" aria-label={t("shell.nav.main")} className={open ? "open" : ""}>
             <Link to="/catalogo">{t("shell.nav.catalog")}</Link>
             <Link to="/seguimiento">{t("shell.nav.track")}</Link>
+            <Link to="/favoritos">{t("shell.nav.favorites")}</Link>
+            <Link to={session ? "/cuenta" : "/cuenta/entrar"}>
+              {session ? t("shell.nav.account") : t("shell.nav.signIn")}
+            </Link>
             <Link to="/cesta">{count > 0 ? t("shell.nav.cartCount", { count }) : t("shell.nav.cart")}</Link>
           </nav>
         </div>

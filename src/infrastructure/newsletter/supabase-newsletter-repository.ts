@@ -1,19 +1,39 @@
 import type { NewsletterRepository } from "@/application/ports/newsletter-repository";
-import { newsletterProblem, normalizeEmail } from "@/domain/newsletter/newsletter";
-import { supabase } from "@/infrastructure/supabase/supabase-client";
+import {
+  NEWSLETTER_SUBSCRIBE_PATH,
+  newsletterProblem,
+  normalizeEmail,
+  type NewsletterApiError,
+} from "@/domain/newsletter/newsletter";
 
-export function createSupabaseNewsletterRepository(): NewsletterRepository {
+type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Newsletter con Supabase: el alta pasa por el Worker (doble opt-in por correo).
+ * El insert anónimo directo en `newsletter_subscribers` está cerrado por RLS.
+ */
+export function createSupabaseNewsletterRepository(
+  fetcher: Fetcher = (input, init) => fetch(input, init),
+): NewsletterRepository {
   return {
     async subscribe(input) {
       const problem = newsletterProblem(input);
       if (problem) throw new Error(problem);
-      const { error } = await supabase()
-        .from("newsletter_subscribers")
-        .insert({ email: normalizeEmail(input.email), consent_at: new Date().toISOString() });
-      // 23505: ya estaba apuntado. Se trata como éxito para no revelar quién está en la lista.
-      if (error && error.code !== "23505") {
+      let response: Response;
+      try {
+        response = await fetcher(NEWSLETTER_SUBSCRIBE_PATH, {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify({ email: normalizeEmail(input.email), consent: input.consent }),
+        });
+      } catch {
         throw new Error("No hemos podido apuntarte. Inténtalo de nuevo en un rato.");
       }
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as Partial<NewsletterApiError> | null;
+        throw new Error(body?.message || "No hemos podido apuntarte. Inténtalo de nuevo en un rato.");
+      }
+      return { status: "pending" };
     },
   };
 }

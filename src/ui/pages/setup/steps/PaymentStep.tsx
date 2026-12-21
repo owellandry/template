@@ -97,6 +97,16 @@ export function PaymentStep({ value, onChange }: Props) {
             <small>Se paga al recibir. Confirma antes que el taller lo acepta.</small>
           </span>
         </label>
+        <label className="setup-toggle">
+          <input type="checkbox" checked={false} disabled aria-describedby="card-info" readOnly />
+          <span>
+            <strong>Tarjeta (Stripe)</strong>
+            <small id="card-info">
+              No se activa aquí. Requiere las claves de Stripe como secretos del Worker (STRIPE_SECRET_KEY y
+              STRIPE_WEBHOOK_SECRET); sin ellas la opción no aparece en la tienda. Pasos en docs/contracts/payments.md.
+            </small>
+          </span>
+        </label>
       </div>
 
       {payments.transferEnabled ? (

@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useShop } from "@/application/shop/shop-context";
 import { brand } from "@/domain/shared/brand";
-import { paymentLabel, statusMeta } from "@/ui/labels";
+import { t } from "@/ui/i18n/i18n";
+import { paymentName, statusLabel } from "@/ui/i18n/store-labels";
 import { LAST_ORDER_KEY } from "@/infrastructure/storage-keys";
 import { euros } from "@/domain/shared/money";
 import { useTitle } from "@/ui/hooks/use-title";
@@ -35,7 +36,12 @@ export function ThanksPage() {
   const [order] = useState<Order | null>(() =>
     stateOrder && stateOrder.number === number ? stateOrder : readStored(number),
   );
-  useTitle("Pedido anotado");
+  useTitle(t("thanks.title"));
+  // Al llegar se mueve el foco al título: el lector de pantalla anuncia el resultado del pedido.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [order, number]);
 
   async function retryCard() {
     if (!order) return;
@@ -51,7 +57,7 @@ export function ThanksPage() {
       });
       window.location.assign(session.url);
     } catch (caught) {
-      setPaymentError(caught instanceof Error ? caught.message : "No pude abrir el pago con tarjeta.");
+      setPaymentError(caught instanceof Error ? caught.message : t("checkout.cardError"));
       setRetrying(false);
     }
   }
@@ -59,37 +65,41 @@ export function ThanksPage() {
   if (!order) {
     return (
       <div className="wrap page narrow">
-        <h1>Pedido {number}</h1>
-        <p>Si acabas de comprarlo en este navegador, recarga desde el seguimiento con tu correo.</p>
-        <Link to="/seguimiento">Seguir un pedido</Link>
+        <h1 ref={heading} tabIndex={-1}>
+          {t("thanks.order", { number: number ?? "" })}
+        </h1>
+        <p>{t("thanks.notFound")}</p>
+        <Link to="/seguimiento">{t("thanks.trackOrder")}</Link>
       </div>
     );
   }
 
   return (
     <div className="wrap page narrow">
-      <p className="eyebrow">Pedido anotado</p>
-      <h1>{order.number}</h1>
+      <p className="eyebrow">{t("thanks.title")}</p>
+      <h1 ref={heading} tabIndex={-1}>
+        {order.number}
+      </h1>
       <p className="lede">
-        {order.customerName}, lo mandaremos a {order.city}. Estado: {statusMeta[order.status].label}.
+        {t("thanks.lede", { name: order.customerName, city: order.city, status: statusLabel(order.status) })}
       </p>
       <div className="summary">
         <p>
-          <span>Pago</span>
-          <span>{paymentLabel[order.paymentMethod]}</span>
+          <span>{t("thanks.payment")}</span>
+          <span>{paymentName(order.paymentMethod)}</span>
         </p>
         {order.discountCents > 0 ? (
           <p>
-            <span>Descuento ({order.couponCode})</span>
+            <span>{t("thanks.discount", { code: order.couponCode })}</span>
             <span>−{euros(order.discountCents)}</span>
           </p>
         ) : null}
         <p>
-          <span>{order.shippingMethod === "recogida" ? "Recogida en tienda" : "Envío"}</span>
-          <span>{order.shippingCents === 0 ? "Gratis" : euros(order.shippingCents)}</span>
+          <span>{order.shippingMethod === "recogida" ? t("thanks.pickup") : t("common.shipping")}</span>
+          <span>{order.shippingCents === 0 ? t("common.free") : euros(order.shippingCents)}</span>
         </p>
         <p>
-          <span>Total</span>
+          <span>{t("common.total")}</span>
           <span>{euros(order.totalCents)}</span>
         </p>
         <ul>
@@ -105,45 +115,47 @@ export function ThanksPage() {
       </div>
       {order.paymentMethod === "transferencia" ? (
         <div className="note-card">
-          <h2>Transferencia</h2>
+          <h2>{t("thanks.transfer")}</h2>
           <p>
-            Titular: {brand.bankHolder}
+            {t("thanks.holder", { holder: brand.bankHolder })}
             <br />
-            IBAN: {brand.bankIban}
+            {t("thanks.iban", { iban: brand.bankIban })}
             <br />
-            Concepto: {order.number}
+            {t("thanks.concept", { number: order.number })}
             <br />
-            Importe: {euros(order.totalCents)}
+            {t("thanks.amount", { amount: euros(order.totalCents) })}
           </p>
-          <p className="muted">El taller no recibe el pedido hasta que este pago entra.</p>
+          <p className="muted">{t("thanks.transferNote")}</p>
         </div>
       ) : order.paymentMethod === "tarjeta" ? (
         <div className="note-card">
-          <h2>Pago con tarjeta</h2>
+          <h2>{t("thanks.cardTitle")}</h2>
           {search.get("pago") === "ok" ? (
-            <p>Recibimos tu pago. Puede tardar un momento en aparecer como pagado.</p>
+            <p role="status">{t("thanks.cardPaid")}</p>
           ) : (
             <>
               <p>
-                {cancelled
-                  ? "No terminaste el pago. Tu pedido sigue guardado."
-                  : "Falta pagar el pedido con tarjeta."}
+                {cancelled ? t("thanks.cardCancelled") : t("thanks.cardPending")}
               </p>
-              {paymentError ? <p className="form-error">{paymentError}</p> : null}
+              {paymentError ? (
+                <p className="form-error" role="alert">
+                  {paymentError}
+                </p>
+              ) : null}
               <button className="btn solid" type="button" disabled={retrying} onClick={() => void retryCard()}>
-                {retrying ? "Abriendo…" : `Pagar ${euros(order.totalCents)}`}
+                {retrying ? t("thanks.opening") : t("thanks.payAmount", { amount: euros(order.totalCents) })}
               </button>
             </>
           )}
         </div>
       ) : (
         <div className="note-card">
-          <h2>Contra entrega</h2>
-          <p>Ten {euros(order.totalCents)} a mano cuando llegue el paquete.</p>
+          <h2>{t("thanks.codTitle")}</h2>
+          <p>{t("thanks.codText", { amount: euros(order.totalCents) })}</p>
         </div>
       )}
       <p>
-        <Link to="/seguimiento">Consultar el estado más tarde</Link>
+        <Link to="/seguimiento">{t("thanks.later")}</Link>
       </p>
     </div>
   );

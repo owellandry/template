@@ -4,7 +4,8 @@ import { FavoriteButton, ProductCard, ProductGallery } from "@/ui/components/vis
 import { useShop } from "@/application/shop/shop-context";
 import { relatedProducts } from "@/domain/catalog/search";
 import { euros } from "@/domain/shared/money";
-import { leadText } from "@/domain/shared/text";
+import { t } from "@/ui/i18n/i18n";
+import { leadLabel } from "@/ui/i18n/store-labels";
 import { useProductSeo } from "@/ui/seo/use-product-seo";
 import {
   findVariant,
@@ -49,15 +50,15 @@ export function ProductPage() {
   if (!ready) {
     return (
       <div className="wrap page">
-        <p className="muted">Cargando la pieza…</p>
+        <p className="muted" role="status">{t("product.loading")}</p>
       </div>
     );
   }
   if (!product || (!product.active && !cart.some((line) => line.productId === product.id))) {
     return (
       <div className="wrap page">
-        <h1>Esa pieza no está.</h1>
-        <Link to="/catalogo">Volver al catálogo</Link>
+        <h1>{t("product.missing")}</h1>
+        <Link to="/catalogo">{t("common.backToCatalog")}</Link>
       </div>
     );
   }
@@ -74,24 +75,24 @@ export function ProductPage() {
   const limit = maxQty(product, variant);
   const freeFrom = settings.shipping.zones.peninsula.freeFromCents;
 
-  let stockText = "En el taller";
+  let stockText = t("product.stock.workshop");
   let stockColor = "var(--success)";
   if (soldOut || optionSoldOut) {
-    stockText = "Agotado";
+    stockText = t("product.soldOut");
     stockColor = "var(--danger)";
   } else if (available !== null && available <= 3) {
-    stockText = available === 1 ? "Queda 1" : `Quedan ${available}`;
+    stockText = available === 1 ? t("product.stock.left.one") : t("product.stock.left.other", { count: available });
     stockColor = "var(--warning)";
   } else if (!variant && isLowStock(product)) {
-    stockText = "Quedan pocas";
+    stockText = t("product.stock.few");
     stockColor = "var(--warning)";
   }
 
   const blocked = soldOut || optionSoldOut || needsChoice || inCart;
-  let buttonText = "Añadir a la cesta";
-  if (soldOut || optionSoldOut) buttonText = "Agotado";
-  else if (needsChoice) buttonText = "Elige una opción";
-  else if (inCart) buttonText = "Ya está en la cesta";
+  let buttonText = t("product.add");
+  if (soldOut || optionSoldOut) buttonText = t("product.soldOut");
+  else if (needsChoice) buttonText = t("product.chooseOption");
+  else if (inCart) buttonText = t("product.inCart");
 
   return (
     <div className="wrap page">
@@ -102,17 +103,19 @@ export function ProductPage() {
         <ProductGallery key={product.id} product={product} />
         <div className="buy-box">
           {!product.active ? (
-            <p className="banner">Oculta en la tienda. Solo la ves porque tienes algo en la cesta.</p>
+            <p className="banner" role="note">
+              {t("product.hidden")}
+            </p>
           ) : null}
           <h1>{product.name}</h1>
           <p className="lede">{product.description}</p>
           <p className="price">
-            {!variant && range.min !== range.max ? "Desde " : ""}
+            {!variant && range.min !== range.max ? t("product.from") : ""}
             {euros(price)}
           </p>
           {hasVariants ? (
             <fieldset className="options">
-              <legend>Elige una opción</legend>
+              <legend>{t("product.chooseOption")}</legend>
               {product.variants.map((option) => {
                 const out = option.stock !== null && option.stock <= 0;
                 return (
@@ -136,24 +139,27 @@ export function ProductPage() {
             </fieldset>
           ) : null}
           <p className="muted">
-            {leadText(product.leadDays)}.{" "}
+            {leadLabel(product.leadDays)}.{" "}
             <span style={{ color: stockColor, fontWeight: 600 }}>{stockText}</span>.
-            {freeFrom !== null && freeFrom > 0 ? ` Envío gratis desde ${euros(freeFrom)}.` : ""}
+            {freeFrom !== null && freeFrom > 0 ? ` ${t("product.freeFrom", { amount: euros(freeFrom) })}` : ""}
           </p>
           <div className="qty">
             <button
               type="button"
               onClick={() => setQty((value) => Math.max(1, value - 1))}
-              aria-label="Menos"
+              aria-label={t("product.qty.less")}
               disabled={blocked}
             >
               −
             </button>
-            <span>{qty}</span>
+            <span aria-live="polite">
+              <span className="sr-only">{t("product.qty.value", { qty })}</span>
+              <span aria-hidden="true">{qty}</span>
+            </span>
             <button
               type="button"
               onClick={() => setQty((value) => Math.min(Math.max(1, limit), value + 1))}
-              aria-label="Más"
+              aria-label={t("product.qty.more")}
               disabled={blocked || qty >= limit}
             >
               +
@@ -173,19 +179,22 @@ export function ProductPage() {
             </button>
             <FavoriteButton product={product} />
           </div>
-          {added && inCart ? (
-            <p style={{ color: "var(--success)", fontWeight: 600, marginTop: "0.8rem" }}>
-              Añadido a la cesta.{" "}
-              <Link to="/cesta" style={{ textDecoration: "underline", color: "var(--success)" }}>
-                Ver la cesta
-              </Link>
-            </p>
-          ) : null}
+          {/* La región en vivo existe siempre: así el lector de pantalla anuncia el aviso cuando aparece. */}
+          <div role="status">
+            {added && inCart ? (
+              <p style={{ color: "var(--success)", fontWeight: 600, marginTop: "0.8rem" }}>
+                {t("product.added")}{" "}
+                <Link to="/cesta" style={{ textDecoration: "underline", color: "var(--success)" }}>
+                  {t("product.seeCart")}
+                </Link>
+              </p>
+            ) : null}
+          </div>
         </div>
       </div>
       {related.length > 0 ? (
         <section aria-labelledby="relacionados">
-          <h2 id="relacionados">Te puede gustar</h2>
+          <h2 id="relacionados">{t("product.related")}</h2>
           <div className="mini-row">
             {related.map((item) => (
               <ProductCard key={item.id} product={item} />
@@ -195,7 +204,7 @@ export function ProductPage() {
       ) : null}
       {viewed.length > 0 ? (
         <section aria-labelledby="vistos">
-          <h2 id="vistos">Vistos hace poco</h2>
+          <h2 id="vistos">{t("product.viewed")}</h2>
           <div className="mini-row">
             {viewed.map((item) => (
               <ProductCard key={item.id} product={item} />

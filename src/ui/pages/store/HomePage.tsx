@@ -2,7 +2,8 @@ import { Link } from "react-router-dom";
 import { ProductCard } from "@/ui/components/visuals";
 import { useTitle } from "@/ui/hooks/use-title";
 import { euros } from "@/domain/shared/money";
-import { leadText } from "@/domain/shared/text";
+import { t } from "@/ui/i18n/i18n";
+import { leadLabel } from "@/ui/i18n/store-labels";
 import { useShop } from "@/application/shop/shop-context";
 
 export function HomePage() {
@@ -16,28 +17,26 @@ export function HomePage() {
     <div className="wrap page">
       <section className="hero">
         <div>
-          <p className="eyebrow">Tienda pequeña · sin almacén</p>
-          <h1>Cosas pequeñas, hechas por alguien.</h1>
-          <p className="lede">
-            Eliges la pieza, pagas aquí, y el taller que la hace la manda a casa. Tú no compras stock ni guardas cajas.
-          </p>
+          <p className="eyebrow">{t("home.eyebrow")}</p>
+          <h1>{t("home.title")}</h1>
+          <p className="lede">{t("home.lede")}</p>
           <div className="hero-actions">
             <Link className="btn solid" to="/catalogo">
-              Ver las piezas
+              {t("home.seePieces")}
             </Link>
             <Link className="btn" to="/seguimiento">
-              Seguir un pedido
+              {t("home.track")}
             </Link>
           </div>
           <p className="muted" style={{ marginTop: "1.2rem", fontSize: "0.92rem" }}>
-            Envío 4,90 € · Gratis desde 50 € · Pago por transferencia o contra entrega
+            {t("home.shippingNote")}
           </p>
         </div>
         {hero ? (
-          <Link className="ticket" to={`/producto/${hero.slug}`} aria-label={hero.name}>
-            <p className="eyebrow">Ahora en la mesa</p>
+          <Link className="ticket" to={`/producto/${hero.slug}`}>
+            <p className="eyebrow">{t("home.ticket")}</p>
             <strong>{hero.name}</strong>
-            <span>{leadText(hero.leadDays)}</span>
+            <span>{leadLabel(hero.leadDays)}</span>
             <b>{euros(hero.priceCents)}</b>
           </Link>
         ) : null}
@@ -46,32 +45,32 @@ export function HomePage() {
       <section className="steps">
         <article>
           <span>01</span>
-          <h2>Eliges</h2>
-          <p>Cada pieza lleva el plazo del taller que la fabrica, no un almacén inventado.</p>
+          <h2>{t("home.step1.title")}</h2>
+          <p>{t("home.step1.text")}</p>
         </article>
         <article>
           <span>02</span>
-          <h2>Pagas</h2>
-          <p>Transferencia o contra entrega. El pedido queda anotado con tu dirección.</p>
+          <h2>{t("home.step2.title")}</h2>
+          <p>{t("home.step2.text")}</p>
         </article>
         <article>
           <span>03</span>
-          <h2>El taller envía</h2>
-          <p>Desde el panel se copia el pedido al proveedor, con su SKU y sin tu precio de venta.</p>
+          <h2>{t("home.step3.title")}</h2>
+          <p>{t("home.step3.text")}</p>
         </article>
       </section>
 
       <section>
         <div className="section-head">
-          <h2>En la mesa</h2>
-          <Link to="/catalogo">Ver todo</Link>
+          <h2>{t("home.featured")}</h2>
+          <Link to="/catalogo">{t("common.seeAll")}</Link>
         </div>
-        {!ready ? <p className="muted">Cargando la tienda…</p> : null}
+        {!ready ? <p className="muted" role="status">{t("common.loadingShop")}</p> : null}
         {ready && featured.length === 0 ? (
           <div className="empty-state">
-            <p className="empty">Todavía no hay piezas destacadas.</p>
+            <p className="empty">{t("home.noFeatured")}</p>
             <Link className="btn solid" to="/catalogo">
-              Ir al catálogo
+              {t("home.goCatalog")}
             </Link>
           </div>
         ) : null}

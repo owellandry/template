@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { CustomerAccount } from "@/application/ports/customer-account";
 import type { PaymentGateway } from "@/application/ports/payment-gateway";
 import type { ReturnDecision } from "@/application/ports/order-repository";
 import type { ShopMode } from "@/application/ports/shop-backend";
@@ -31,6 +32,8 @@ export type ShopValue = {
   /** Cupón aplicado a la cesta, ya comprobado. */
   coupon: PublicCoupon | null;
   payment: PaymentGateway;
+  /** Cuentas de cliente (opcionales); el estado de sesión lo lleva `CustomerProvider`. */
+  customer: CustomerAccount;
   cart: CartLine[];
   isAdmin: boolean;
   email: string | null;

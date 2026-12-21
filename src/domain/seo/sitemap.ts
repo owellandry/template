@@ -12,6 +12,16 @@ export const STATIC_PUBLIC_PATHS: readonly string[] = [
   "/legal/devoluciones",
 ];
 
+/** Rutas que no se indexan: coinciden con las del `robots.txt`. */
+export const DISALLOWED_PATHS: readonly string[] = ["/admin", "/setup", "/api/"];
+
+/** `robots.txt` con la línea `Sitemap:` absoluta (el protocolo la exige absoluta). */
+export function buildRobots(origin: string): string {
+  const base = origin.replace(/\/+$/, "");
+  const lines = ["User-agent: *", ...DISALLOWED_PATHS.map((path) => `Disallow: ${path}`), "Allow: /", "", `Sitemap: ${base}/sitemap.xml`];
+  return `${lines.join("\n")}\n`;
+}
+
 function escapeXml(value: string): string {
   return value
     .replace(/&/g, "&amp;")

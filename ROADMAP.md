@@ -26,7 +26,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **CI**: GitHub Actions que corra typecheck, tests y build en cada push/PR · S · crítico
 - [x] **Tests de dominio ampliados**: reglas de producto/proveedor, máquina de estados de pedido, precios límite · M · alto
 - [ ] **Tests de adaptadores**: repositorios demo con store en memoria, mapeadores de Supabase, `setup-store` _(falta `setup-store`, va con Fase 1)_ · M · alto
-- [ ] **Tests de componentes**: React Testing Library para flujo de cesta y formularios · M · medio
+- [x] **Tests de componentes**: React Testing Library + happy-dom para el flujo de cesta, el formulario de pago, la cuenta de cliente y la accesibilidad de la tienda _(`*.test.tsx`, mismo runner de node:test)_ · M · medio
 - [ ] **E2E**: Playwright con el flujo `/setup → demo → compra → panel` · L · alto
 - [x] **Cobertura** y umbral mínimo · S · medio
 - [x] **Error boundary** global + pantalla de error amable · S · alto
@@ -56,19 +56,19 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Stock real**: descontar al crear pedido con bloqueo de fila y devolver al cancelar · L · crítico · *sin reservas temporales: el stock se descuenta al crear el pedido*
 - [x] **Cupones y descuentos** · M · alto
 - [x] **Envío por zona** y opción de recogida · M · alto
-- [ ] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *parcial: puerto, adaptador del cliente y contrato listos (`docs/contracts/payments.md`); falta el endpoint y el webhook en el Worker*
+- [x] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *un solo contrato cliente/Worker (`docs/contracts/payments.md`), con tests de integración; sin probar contra Stripe real*
 - [x] **Emails transaccionales** (confirmación, enviado, entregado) con Resend o Cloudflare Email · L · alto — Resend por fetch y consola en dev; falta un botón de reenvío en el panel
-- [ ] **Cuenta de cliente**: registro, login e historial de pedidos · L · alto
+- [x] **Cuenta de cliente**: registro, login, recuperar clave, direcciones e historial de pedidos (opcional; compra como invitado siempre; ver `docs/contracts/accounts.md`) · L · alto
 - [x] **Devoluciones y reembolsos** · M · medio · *el reembolso del dinero se hace fuera de la app; aquí se registra y se marca el pedido*
 - [x] **Páginas legales**: términos, privacidad, cookies, aviso legal, devoluciones _(plantillas en `/legal/:slug` con los datos de la marca; las debe revisar un profesional)_ · M · crítico
 - [x] **Consentimiento de cookies** (si se añade analítica): banner y `hasConsent('analytics')` · S · alto
-- [ ] **SEO**: metadatos por ruta, Open Graph, `sitemap.xml`, `robots.txt`, JSON-LD de producto _(hecho salvo servir `/sitemap.xml` desde el Worker: ver `docs/contracts/sitemap.md`)_ · M · alto
+- [x] **SEO**: metadatos por ruta, Open Graph, `sitemap.xml`, `robots.txt`, JSON-LD de producto _(un solo generador en `src/domain/seo`, servido por el Worker; ver `docs/contracts/sitemap.md`)_ · M · alto
 - [x] **Búsqueda y filtros**: mejor búsqueda, orden, rango de precio, paginación · M · medio
 - [x] **Relacionados y vistos hace poco** · S · medio
-- [x] **Favoritos / lista de deseos** · M · bajo · *en localStorage; falta enlazar `/favoritos` desde la cabecera (StoreShell)*
-- [ ] **Newsletter** _(alta con consentimiento hecha, demo y Supabase; falta el doble opt-in, que necesita emails)_ · S · bajo
-- [ ] **i18n y multi-moneda** _(infraestructura mínima: `t`, diccionario `es`, formato de dinero por locale; solo migrados StoreShell y páginas nuevas)_ (opcional si el negocio es solo España) · L · bajo
-- [ ] **Accesibilidad**: auditoría axe, navegación por teclado, contraste _(revisión de código y arreglos hechos, ver `docs/a11y.md`; falta pasar axe y lector de pantalla, y las páginas de comercio)_ · M · alto
+- [x] **Favoritos / lista de deseos** · M · bajo · *en localStorage; enlazado desde la cabecera*
+- [x] **Newsletter** _(doble opt-in por el Worker, baja con enlace; en demo se confirma al instante; ver `docs/contracts/newsletter.md`)_ · S · bajo
+- [x] **i18n y multi-moneda** _(toda la tienda pasa por `t` y el diccionario `es`; no hay otros idiomas. El panel y los mensajes de error del dominio quedan en español fijo; moneda configurable en /setup y formato por locale)_ (opcional si el negocio es solo España) · L · bajo
+- [ ] **Accesibilidad**: auditoría axe, navegación por teclado, contraste _(revisión de código y arreglos hechos, incluidas las páginas de comercio, con tests de componentes; ver `docs/a11y.md`; falta pasar axe y probar con lector de pantalla)_ · M · alto
 - [x] **PWA**: manifest, iconos y service worker mínimo (solo `/assets/*`) · S · bajo
 
 ## Fase 3 · Panel
@@ -99,7 +99,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Rate limiting**: binding de Cloudflare con caída a memoria (setup, pagos, imágenes, emails) y límite de intentos en `lookup_order` · S · alto
 - [x] **Cabeceras de seguridad y CSP** en el Worker y en `public/_headers` · S · alto
 - [x] **Dominio propio, staging y producción** con despliegues de vista previa · M · alto — config y workflow manual hechos; sin probar contra una cuenta real
-- [ ] **Analítica** privada (Cloudflare Web Analytics o Umami) · S · medio — token y CSP listos; falta cargar el script en la interfaz tras el consentimiento
+- [x] **Analítica** privada (Cloudflare Web Analytics o Umami) · S · medio — token en `GET /api/public-config`, script solo con consentimiento y se quita al revocar; Umami no implementado
 - [x] **Monitorización de errores** (Sentry) y de disponibilidad · S · alto — Worker y /api/health; el navegador aún no reporta
 - [x] **Backups de Supabase** y plan de restauración · S · crítico — docs/backups.md y scripts/backup.sh
 - [x] **Logs estructurados** en el Worker · S · medio

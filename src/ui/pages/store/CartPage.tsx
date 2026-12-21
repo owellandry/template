@@ -7,9 +7,10 @@ import { couponSummary } from "@/domain/coupon/coupon";
 import { euros } from "@/domain/shared/money";
 import { findVariant, maxQty, variantLabel } from "@/domain/product/stock";
 import { useTitle } from "@/ui/hooks/use-title";
+import { t } from "@/ui/i18n/i18n";
 
 export function CartPage() {
-  useTitle("Cesta");
+  useTitle(t("cart.title"));
   const { products, cart, setQty, clearCart, coupon, applyCoupon, removeCoupon, settings } = useShop();
   const [code, setCode] = useState("");
   const [couponError, setCouponError] = useState("");
@@ -34,7 +35,7 @@ export function CartPage() {
     try {
       priced = quote(products, items, undefined, { shipping: settings.shipping, coupon });
     } catch (error) {
-      problem = error instanceof Error ? error.message : "No pude calcular la cesta.";
+      problem = error instanceof Error ? error.message : t("cart.calcError");
       // Sin stock en alguna línea: se enseña el desglose igualmente, el aviso va en cada línea.
       try {
         priced = quote(products, items, undefined, { shipping: settings.shipping, checkStock: false });
@@ -54,7 +55,7 @@ export function CartPage() {
       await applyCoupon(code, subtotalCents);
       setCode("");
     } catch (caught) {
-      setCouponError(caught instanceof Error ? caught.message : "No pude comprobar el cupón.");
+      setCouponError(caught instanceof Error ? caught.message : t("cart.couponError"));
     } finally {
       setChecking(false);
     }
@@ -64,30 +65,31 @@ export function CartPage() {
     <div className="wrap page narrow">
       <div className="section-head">
         <div>
-          <p className="eyebrow">Cesta</p>
-          <h1>Lo que te llevas</h1>
+          <p className="eyebrow">{t("cart.title")}</p>
+          <h1>{t("cart.heading")}</h1>
         </div>
         {lines.length > 0 && (
           <button className="btn" type="button" onClick={() => clearCart()}>
-            Vaciar cesta
+            {t("cart.clear")}
           </button>
         )}
       </div>
       {lines.length === 0 ? (
         <div className="empty-state">
-          <p className="empty">La cesta está vacía.</p>
+          <p className="empty">{t("cart.empty")}</p>
           <Link className="btn solid" to="/catalogo">
-            Mirar el catálogo
+            {t("common.lookCatalog")}
           </Link>
         </div>
       ) : (
         <>
-          <ul className="cart-list">
+          <ul className="cart-list" aria-label={t("cart.lines")}>
             {lines.map((line) => {
               const key = lineKeyOf({ productId: line.product.id, variantId: line.variantId });
               const lineProblem = problems.get(key);
               const unit = line.variant ? line.variant.priceCents : line.product.priceCents;
               const limit = maxQty(line.product, line.variant);
+              const name = line.variant ? `${line.product.name} (${variantLabel(line.variant)})` : line.product.name;
               return (
                 <li key={key}>
                   <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
@@ -113,7 +115,7 @@ export function CartPage() {
                                 type="button"
                                 onClick={() => setQty(line.product.id, limit, line.variantId)}
                               >
-                                Dejar {limit}
+                                {t("cart.keep", { limit })}
                               </button>
                             </>
                           ) : null}
@@ -125,15 +127,18 @@ export function CartPage() {
                     <button
                       type="button"
                       onClick={() => setQty(line.product.id, line.qty - 1, line.variantId)}
-                      aria-label="Menos"
+                      aria-label={t("cart.qty.less", { name })}
                     >
                       −
                     </button>
-                    <span>{line.qty}</span>
+                    <span aria-live="polite">
+                      <span className="sr-only">{t("cart.qty.value", { qty: line.qty, name })}</span>
+                      <span aria-hidden="true">{line.qty}</span>
+                    </span>
                     <button
                       type="button"
                       onClick={() => setQty(line.product.id, line.qty + 1, line.variantId)}
-                      aria-label="Más"
+                      aria-label={t("cart.qty.more", { name })}
                       disabled={line.qty >= limit}
                     >
                       +
@@ -144,18 +149,22 @@ export function CartPage() {
               );
             })}
           </ul>
-          {problem && problems.size === 0 ? <p className="form-error">{problem}</p> : null}
+          {problem && problems.size === 0 ? (
+            <p className="form-error" role="alert">
+              {problem}
+            </p>
+          ) : null}
           {problems.size > 0 ? (
             <p className="form-error" role="alert">
-              Revisa la cesta: hay piezas que no tienen stock suficiente.
+              {t("cart.review")}
             </p>
           ) : null}
           <form className="coupon-box" onSubmit={(event) => void onCoupon(event)}>
             {coupon ? (
               <p className="coupon-ok">
-                Cupón {coupon.code}: {couponSummary(coupon)}.{" "}
+                {t("cart.couponApplied", { code: coupon.code, summary: couponSummary(coupon) })}{" "}
                 <button className="btn tiny" type="button" onClick={() => removeCoupon()}>
-                  Quitar
+                  {t("cart.couponRemove")}
                 </button>
               </p>
             ) : (
@@ -163,12 +172,13 @@ export function CartPage() {
                 <input
                   value={code}
                   onChange={(event) => setCode(event.target.value)}
-                  placeholder="¿Tienes un cupón?"
-                  aria-label="Código de cupón"
+                  placeholder={t("cart.couponPlaceholder")}
+                  aria-label={t("cart.couponLabel")}
                   autoCapitalize="characters"
+                  autoComplete="off"
                 />
                 <button className="btn" type="submit" disabled={checking || !code.trim()}>
-                  {checking ? "Comprobando…" : "Aplicar"}
+                  {checking ? t("cart.couponChecking") : t("cart.couponApply")}
                 </button>
               </>
             )}
@@ -181,32 +191,32 @@ export function CartPage() {
           {priced ? (
             <div className="summary">
               <p>
-                <span>Piezas</span>
+                <span>{t("cart.pieces")}</span>
                 <span>{euros(priced.subtotalCents)}</span>
               </p>
               {priced.discountCents > 0 ? (
                 <p>
-                  <span>Descuento ({priced.coupon?.code})</span>
+                  <span>{t("cart.discount", { code: priced.coupon?.code ?? "" })}</span>
                   <span>−{euros(priced.discountCents)}</span>
                 </p>
               ) : null}
               <p>
-                <span>Envío (península)</span>
-                <span>{priced.shippingCents === 0 ? "Gratis" : euros(priced.shippingCents)}</span>
+                <span>{t("cart.shippingPeninsula")}</span>
+                <span>{priced.shippingCents === 0 ? t("common.free") : euros(priced.shippingCents)}</span>
               </p>
               <p className="total">
-                <span>Total</span>
+                <span>{t("common.total")}</span>
                 <span>{euros(priced.totalCents)}</span>
               </p>
               <p className="muted" style={{ fontSize: "0.85rem" }}>
-                El envío se ajusta a tu destino en el siguiente paso.
+                {t("cart.shippingNote")}
               </p>
               <Link
                 className={`btn solid ${problem ? "disabled" : ""} w-full`}
                 to={problem ? "/cesta" : "/pago"}
                 aria-disabled={problem ? true : undefined}
               >
-                Continuar al pago
+                {t("cart.continue")}
               </Link>
             </div>
           ) : null}

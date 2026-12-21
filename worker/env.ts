@@ -83,4 +83,5 @@ export type Env = {
   RL_PAYMENTS?: RateLimitBinding;
   RL_IMAGES?: RateLimitBinding;
   RL_EMAILS?: RateLimitBinding;
+  RL_NEWSLETTER?: RateLimitBinding;
 };
