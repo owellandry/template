@@ -1078,6 +1078,5 @@ textarea { min-height: 110px; resize: vertical; }
 .palette-list { padding: 6px; max-height: 50vh; overflow-y: auto; }
 .palette [role="option"] { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
 .palette [role="option"][aria-selected="true"] { background: var(--ink); color: var(--white); }
-=======
 /* Cuenta de cliente */
 .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
