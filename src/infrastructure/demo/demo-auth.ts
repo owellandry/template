@@ -5,7 +5,7 @@ import { ADMIN_SESSION_KEY } from "@/infrastructure/storage-keys";
 export function createDemoAuth(storage: Storage | null): AuthGateway {
   function readSession(): Session | null {
     const email = storage?.getItem(ADMIN_SESSION_KEY);
-    return email ? { email } : null;
+    return email ? { email, role: "super_admin" } : null;
   }
 
   return {
@@ -14,7 +14,7 @@ export function createDemoAuth(storage: Storage | null): AuthGateway {
       if (!clean.includes("@")) throw new Error("Escribe un correo.");
       if (password !== demoPassword) throw new Error(`En la demo la clave es ${demoPassword}.`);
       storage?.setItem(ADMIN_SESSION_KEY, clean);
-      return { email: clean };
+      return { email: clean, role: "super_admin" };
     },
     async signOut() {
       storage?.removeItem(ADMIN_SESSION_KEY);

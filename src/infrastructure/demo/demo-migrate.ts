@@ -1,6 +1,7 @@
 import type { Order } from "@/domain/order/order";
 import type { Product } from "@/domain/product/product";
 import { parseShippingConfig } from "@/domain/shipping/shipping";
+import { migrateTheme } from "@/domain/theme/theme";
 import { DEMO_VERSION, defaultDemoSettings, type DemoDb } from "./seed";
 
 type Loose = Record<string, unknown>;
@@ -13,6 +14,7 @@ function upgradeProduct(raw: Loose): Product {
   const imageUrl = typeof raw.imageUrl === "string" ? raw.imageUrl : "";
   return {
     ...(raw as unknown as Product),
+    archived: raw.archived === true,
     imageUrl,
     images: Array.isArray(raw.images) ? (raw.images as string[]) : imageUrl ? [imageUrl] : [],
     stock: typeof raw.stock === "number" ? raw.stock : null,
@@ -60,6 +62,7 @@ export function migrateDemoDb(raw: unknown): DemoDb | null {
         ? parseShippingConfig(settings.shipping)
         : defaultDemoSettings().shipping,
       cardEnabled: settings.cardEnabled === true,
+      ...(settings.theme !== undefined ? { theme: migrateTheme(settings.theme) } : {}),
     },
   };
 }

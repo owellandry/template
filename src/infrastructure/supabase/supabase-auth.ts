@@ -1,6 +1,7 @@
 import type { AuthGateway } from "@/application/ports/auth-gateway";
 import { supabase } from "./supabase-client";
 import { raise } from "./supabase-errors";
+import { isAdminRole, type AdminRole } from "@/domain/team/roles";
 
 export function createSupabaseAuth(): AuthGateway {
   return {
@@ -23,15 +24,19 @@ export function createSupabaseAuth(): AuthGateway {
       const profile = await db.from("profiles").select("role").eq("id", auth.data.user.id).maybeSingle();
       raise(profile.error);
       const role = (profile.data as { role?: string } | null)?.role;
-      if (role !== "admin") {
+      if (!isAdminRole(role)) {
         await db.auth.signOut();
         throw new Error("Esta cuenta no tiene acceso al panel.");
       }
-      return { email: auth.data.user.email ?? email };
+      return { email: auth.data.user.email ?? email, role: role as AdminRole };
     },
     async signOut() {
       const { error } = await supabase().auth.signOut();
       raise(error);
+    },
+    async accessToken() {
+      const session = await supabase().auth.getSession();
+      return session.data.session?.access_token ?? null;
     },
     async currentSession() {
       const db = supabase();
@@ -39,8 +44,9 @@ export function createSupabaseAuth(): AuthGateway {
       const user = session.data.session?.user;
       if (!user) return null;
       const profile = await db.from("profiles").select("role").eq("id", user.id).maybeSingle();
-      if (profile.error || (profile.data as { role?: string } | null)?.role !== "admin") return null;
-      return { email: user.email ?? "" };
+      const role = (profile.data as { role?: string } | null)?.role;
+      if (profile.error || !isAdminRole(role)) return null;
+      return { email: user.email ?? "", role };
     },
   };
 }
