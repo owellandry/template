@@ -56,7 +56,7 @@ Guarda `url` (relativa, `/images/...`) en `products.image_url`. Es una alternati
 
 ## Analítica privada
 
-Cloudflare Web Analytics no usa cookies, pero la web solo debe cargarlo con consentimiento. Pon el token en `CASA_LOTE_ANALYTICS_TOKEN` (variable `CF_ANALYTICS_TOKEN` del Worker, visible en `/api/health` solo como `analytics: true`). La CSP ya permite `https://static.cloudflareinsights.com` y `https://cloudflareinsights.com`. La carga del script, tras `hasConsent`, la hace la interfaz.
+Cloudflare Web Analytics no usa cookies, pero la web solo debe cargarlo con consentimiento. Pon el token en `CASA_LOTE_ANALYTICS_TOKEN` (variable `CF_ANALYTICS_TOKEN` del Worker, visible en `/api/health` solo como `analytics: true`). La CSP ya permite `https://static.cloudflareinsights.com` y `https://cloudflareinsights.com`. El token llega a la interfaz por `GET /api/public-config` (`{ "analyticsToken": "..." }`, solo si tiene formato hexadecimal válido). `StoreShell` llama a `startAnalytics()` (`src/infrastructure/analytics/cloudflare-analytics.ts`): no pide la configuración ni carga el script hasta que `hasConsent('analytics')` es verdadero, y quita el `<script>` si se revoca desde el banner (un beacon que ya se ejecutó en la página actual deja de cargarse en la siguiente navegación completa). El panel no carga analítica.
 
 ## Monitorización
 

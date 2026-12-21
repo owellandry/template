@@ -104,9 +104,13 @@ export async function dispatch(router: Router, request: Request, env: Env, deps:
         const key = request.headers.get("cf-connecting-ip")?.trim() || "desconocida";
         const hit = await checkRate(match.route.limit, env, deps.limiters ?? emptyLimiters(deps), key);
         if (!hit.allowed) {
-          response = fail(429, "Demasiados intentos. Espera un momento y vuelve a probar.", {
-            "retry-after": String(hit.retryAfterSeconds),
-          });
+          const message = "Demasiados intentos. Espera un momento y vuelve a probar.";
+          const headers = { "retry-after": String(hit.retryAfterSeconds) };
+          // Pagos y newsletter hablan { error: código, message } (docs/contracts/payments.md y newsletter.md).
+          response =
+            match.route.limit === "payments" || match.route.limit === "newsletter"
+              ? json({ error: "rate_limited", message }, 429, headers)
+              : fail(429, message, headers);
           return finish(response, requestId, log, method, routeName, started);
         }
       }

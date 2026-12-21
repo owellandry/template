@@ -21,6 +21,8 @@ export class SupabaseError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Mensaje del error de Postgres (p. ej. `amount_mismatch` de una RPC), si PostgREST lo devolvió. */
+    readonly detail = "",
   ) {
     super(message);
     this.name = "SupabaseError";
@@ -45,8 +47,17 @@ export function createSupabaseRest(target: SupabaseTarget, apiKey: string, fetch
         ...(init.headers ?? {}),
       },
     });
-    if (!response.ok) throw new SupabaseError(response.status, `Supabase respondió ${response.status}`);
     const text = await response.text();
+    if (!response.ok) {
+      let detail = "";
+      try {
+        const parsed = JSON.parse(text) as { message?: unknown };
+        if (typeof parsed.message === "string") detail = parsed.message;
+      } catch {
+        // cuerpo que no es JSON: sin detalle
+      }
+      throw new SupabaseError(response.status, `Supabase respondió ${response.status}`, detail);
+    }
     return (text ? JSON.parse(text) : null) as T;
   }
   return {

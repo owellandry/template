@@ -363,7 +363,7 @@ code {
 .btn.light:hover { background: var(--white); color: var(--black); }
 .btn:disabled, .btn.disabled { opacity: 0.4; pointer-events: none; }
 
-.chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 24px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 24px; border: 0; padding: 0; min-width: 0; }
 .chips button, .qty button {
   border: 1px solid var(--line);
   background: var(--white);
@@ -983,8 +983,7 @@ textarea { min-height: 110px; resize: vertical; }
   .admin-main { padding: 0; margin: 0; }
   .doc-sheet { border: none; padding: 0; }
 }
-/* ============================================================
-   Fase 3 · gestión: tema, informes, ajustes, paleta de comandos
+/* =====================================================   Fase 3 · gestión: tema, informes, ajustes, paleta de comandos
    ============================================================ */
 
 /* Variantes de cabecera y pie (el tema las marca con data-header y data-footer en <html>; la vista previa, en .theme-preview). */
@@ -1079,3 +1078,6 @@ textarea { min-height: 110px; resize: vertical; }
 .palette-list { padding: 6px; max-height: 50vh; overflow-y: auto; }
 .palette [role="option"] { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
 .palette [role="option"][aria-selected="true"] { background: var(--ink); color: var(--white); }
+=======
+/* Cuenta de cliente */
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }

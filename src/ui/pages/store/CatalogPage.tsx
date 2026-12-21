@@ -4,17 +4,22 @@ import { ProductCard } from "@/ui/components/visuals";
 import { useShop } from "@/application/shop/shop-context";
 import { useTitle } from "@/ui/hooks/use-title";
 import { useFavorites } from "@/ui/hooks/use-lists";
+import { t } from "@/ui/i18n/i18n";
+import { piecesLabel, sortLabel } from "@/ui/i18n/store-labels";
 import {
   isSortKey,
   queryFromParams,
   searchProducts,
   sortLabels,
   withParam,
+  type SortKey,
 } from "@/domain/catalog/search";
+
+const SORT_KEYS = Object.keys(sortLabels).filter(isSortKey) as SortKey[];
 
 /** Todo el estado del catálogo vive en la URL: se puede compartir y funciona con atrás/adelante. */
 export function CatalogPage() {
-  useTitle("Catálogo");
+  useTitle(t("catalog.title"));
   const { ready, products } = useShop();
   const favorites = useFavorites();
   const [params, setParams] = useSearchParams();
@@ -34,22 +39,22 @@ export function CatalogPage() {
 
   return (
     <div className="wrap page">
-      <p className="eyebrow">Catálogo</p>
-      <h1>Piezas a la venta</h1>
+      <p className="eyebrow">{t("catalog.title")}</p>
+      <h1>{t("catalog.heading")}</h1>
       <search className="toolbar">
         <input
           type="search"
           value={query.q}
           onChange={(event) => setParam("q", event.target.value)}
-          placeholder="Buscar una pieza"
-          aria-label="Buscar una pieza"
+          placeholder={t("catalog.search")}
+          aria-label={t("catalog.search")}
         />
         <input
           type="number"
           value={params.get("precio_min") ?? ""}
           onChange={(event) => setParam("precio_min", event.target.value)}
-          placeholder="Desde (€)"
-          aria-label="Precio mínimo"
+          placeholder={t("catalog.priceMinPlaceholder")}
+          aria-label={t("catalog.priceMin")}
           min="0"
           step="any"
         />
@@ -57,53 +62,54 @@ export function CatalogPage() {
           type="number"
           value={params.get("precio_max") ?? ""}
           onChange={(event) => setParam("precio_max", event.target.value)}
-          placeholder="Hasta (€)"
-          aria-label="Precio máximo"
+          placeholder={t("catalog.priceMaxPlaceholder")}
+          aria-label={t("catalog.priceMax")}
           min="0"
           step="any"
         />
         <select
           value={query.sort}
           onChange={(event) => isSortKey(event.target.value) && setParam("orden", event.target.value)}
-          aria-label="Ordenar por"
+          aria-label={t("catalog.sortBy")}
         >
-          {Object.entries(sortLabels).map(([key, label]) => (
+          {SORT_KEYS.map((key) => (
             <option key={key} value={key}>
-              {label}
+              {sortLabel(key)}
             </option>
           ))}
         </select>
         <Link className="btn" to="/favoritos">
-          Favoritos{favorites.ids.length > 0 ? ` (${favorites.ids.length})` : ""}
+          {favorites.ids.length > 0 ? t("catalog.favoritesCount", { count: favorites.ids.length }) : t("catalog.favorites")}
         </Link>
       </search>
-      <div className="chips">
-        <button type="button" className={!query.category ? "on" : ""} onClick={() => setParam("categoria", "")}>
-          Todas
+      <fieldset className="chips">
+        <legend className="sr-only">{t("catalog.categories")}</legend>
+        <button type="button" className={!query.category ? "on" : ""} aria-pressed={!query.category} onClick={() => setParam("categoria", "")}>
+          {t("catalog.all")}
         </button>
         {categories.map((item) => (
           <button
             key={item}
             type="button"
             className={query.category === item ? "on" : ""}
+            aria-pressed={query.category === item}
             onClick={() => setParam("categoria", item)}
           >
             {item}
           </button>
         ))}
-      </div>
-      {!ready ? <p className="muted">Cargando la tienda…</p> : null}
-      {ready ? (
-        <p className="muted" aria-live="polite">
-          {result.total === 1 ? "1 pieza" : `${result.total} piezas`}
-        </p>
-      ) : null}
+      </fieldset>
+      {!ready ? <p className="muted">{t("common.loadingShop")}</p> : null}
+      {/* Región en vivo: anuncia cuántas piezas quedan tras filtrar. */}
+      <p className="muted" role="status" aria-live="polite">
+        {ready ? piecesLabel(result.total) : ""}
+      </p>
       {ready && result.total === 0 ? (
         <div className="empty-state">
-          <p className="empty">Ninguna pieza coincide con tus filtros.</p>
+          <p className="empty">{t("catalog.none")}</p>
           {filtering ? (
             <button className="btn solid" type="button" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
-              Limpiar filtros
+              {t("catalog.clear")}
             </button>
           ) : null}
         </div>
@@ -114,25 +120,23 @@ export function CatalogPage() {
         ))}
       </div>
       {result.pages > 1 ? (
-        <nav className="pager" aria-label="Páginas del catálogo">
+        <nav className="pager" aria-label={t("catalog.pages")}>
           <button
             className="btn"
             type="button"
             disabled={result.page <= 1}
             onClick={() => setParam("pagina", result.page - 1 === 1 ? "" : String(result.page - 1))}
           >
-            Anterior
+            {t("catalog.prev")}
           </button>
-          <span>
-            Página {result.page} de {result.pages}
-          </span>
+          <span>{t("catalog.pageOf", { page: result.page, pages: result.pages })}</span>
           <button
             className="btn"
             type="button"
             disabled={result.page >= result.pages}
             onClick={() => setParam("pagina", String(result.page + 1))}
           >
-            Siguiente
+            {t("catalog.next")}
           </button>
         </nav>
       ) : null}

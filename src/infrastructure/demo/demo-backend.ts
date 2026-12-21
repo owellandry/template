@@ -9,6 +9,7 @@ import { auditedSettings, createDemoAuditLog, createDemoAuditRepository, demoAct
 import { createDemoAuth } from "./demo-auth";
 import { createDemoBackupRepository } from "./demo-backup";
 import { createDemoTeamRepository } from "./demo-team";
+import { createDemoCustomerAccount } from "./demo-customer-account";
 import { createDemoCouponRepository } from "./demo-coupon-repository";
 import { createDemoImageStorage } from "./demo-image-storage";
 import { createDemoSettingsRepository } from "./demo-settings-repository";
@@ -35,6 +36,7 @@ export function createDemoBackend(): ShopBackend {
     audit: createDemoAuditRepository(log),
     team: createDemoTeamRepository(storage, log),
     backup: createDemoBackupRepository(store),
+    customer: createDemoCustomerAccount(storage, store),
     async resetDemo() {
       store.write(freshDb(currentSeed()));
       log.clear();

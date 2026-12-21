@@ -4,6 +4,7 @@ import { createSupabaseAuditRepository } from "./supabase-audit-repository";
 import { createSupabaseAuth } from "./supabase-auth";
 import { createSupabaseBackupRepository } from "./supabase-backup-repository";
 import { supabase } from "./supabase-client";
+import { createSupabaseCustomerAccount } from "./supabase-customer-account";
 import { createSupabaseCouponRepository } from "./supabase-coupon-repository";
 import { createSupabaseImageStorage } from "./supabase-image-storage";
 import { createSupabaseSettingsRepository } from "./supabase-settings-repository";
@@ -33,6 +34,7 @@ export function createSupabaseBackend(): ShopBackend {
     audit: createSupabaseAuditRepository(),
     team: createSupabaseTeamRepository(),
     backup: createSupabaseBackupRepository({ products, suppliers, coupons, orders, settings }),
+    customer: createSupabaseCustomerAccount(),
     async resetDemo() {
       throw new Error("Los datos reales no se restauran desde aquí.");
     },

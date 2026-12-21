@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const files = readdirSync(join(root, "tests"))
-  .filter((name) => name.endsWith(".test.ts"))
+  .filter((name) => (name.endsWith(".test.ts") || name.endsWith(".test.tsx")))
   .sort()
   .map((name) => `tests/${name}`);
 
@@ -28,6 +28,6 @@ args.push(...files);
 const result = spawnSync(process.execPath, args, {
   cwd: root,
   stdio: "inherit",
-  env: { ...process.env, TSX_TSCONFIG_PATH: "tsconfig.app.json" },
+  env: { ...process.env, TSX_TSCONFIG_PATH: "tsconfig.tests.json" },
 });
 process.exit(result.status ?? 1);

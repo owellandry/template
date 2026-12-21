@@ -9,3 +9,5 @@ export const RECENT_KEY = "casa-lote-recent";
 export const AUDIT_KEY = "casa-lote-audit";
 export const TEAM_KEY = "casa-lote-team";
 export const THEME_CACHE_KEY = "casa-lote-theme";
+export const CUSTOMER_DB_KEY = "casa-lote-customers";
+export const CUSTOMER_SESSION_KEY = "casa-lote-customer";
