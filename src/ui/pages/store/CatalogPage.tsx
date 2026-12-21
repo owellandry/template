@@ -96,6 +96,7 @@ export function CatalogPage() {
       {ready ? (
         <p className="muted" aria-live="polite">
           {result.total === 1 ? "1 pieza" : `${result.total} piezas`}
+          {result.approximate ? " · resultados parecidos a lo que has escrito" : ""}
         </p>
       ) : null}
       {ready && result.total === 0 ? (
