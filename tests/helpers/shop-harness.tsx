@@ -107,6 +107,7 @@ export function ShopHarness({ children, ...options }: HarnessOptions & { childre
     promoteByEmail: unused,
     exportBackup: unused,
     importBackup: unused,
+    reloadAdmin: async () => undefined,
   };
 
   return (

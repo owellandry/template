@@ -11,6 +11,8 @@ const processEnv: Record<string, string | undefined> =
  *   queue     cola de emails (Cloudflare Queues) y su consumidor
  *   images    bucket de R2 para imágenes de producto
  *   sentry    DSN de Sentry
+ *   stock     service role para el cron de sincronización de stock con feeds CSV de proveedores
+ *   ai        Workers AI (búsqueda semántica en /api/search)
  * Sin ellas el Worker despliega solo con lo básico (instalación, health, sitemap, cron).
  * Cada función declarada exige que su secreto exista: mira docs/deploy.md.
  */
@@ -30,7 +32,7 @@ export default defineConfig((ctx) => {
   const staging = ctx.mode === "staging";
   const suffix = staging ? "-staging" : "";
   const domain = processEnv.CASA_LOTE_DOMAIN;
-  const withSecrets = features.has("payments") || features.has("emails");
+  const withSecrets = features.has("payments") || features.has("emails") || features.has("stock");
 
   return {
     worker: {
@@ -48,6 +50,8 @@ export default defineConfig((ctx) => {
         // Limpieza diaria y recordatorios de pedidos pendientes (worker/cron.ts).
         triggers.scheduled({ schedule: "0 3 * * *" }),
         triggers.scheduled({ schedule: "0 9 * * *" }),
+        // Sincronización de stock con los feeds CSV de los proveedores (worker/stock-sync.ts).
+        triggers.scheduled({ schedule: "30 4 * * *" }),
         features.has("queue") ? triggers.queue({ name: `casa-lote-emails${suffix}` }) : undefined,
       ].filter((trigger) => trigger !== undefined),
       env: {
@@ -81,6 +85,7 @@ export default defineConfig((ctx) => {
         RESEND_API_KEY: features.has("emails") ? bindings.secret() : undefined,
         SENTRY_DSN: features.has("sentry") ? bindings.secret() : undefined,
 
+        AI: features.has("ai") ? bindings.ai() : undefined,
         IMAGES: features.has("images") ? bindings.r2({ name: `casa-lote-images${suffix}` }) : undefined,
         EMAIL_QUEUE: features.has("queue") ? bindings.queue({ name: `casa-lote-emails${suffix}` }) : undefined,
       },

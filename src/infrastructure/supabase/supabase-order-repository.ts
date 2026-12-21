@@ -1,3 +1,4 @@
+import { brand } from "@/domain/shared/brand";
 import type { OrderRepository } from "@/application/ports/order-repository";
 import { assertBuyer } from "@/domain/checkout/checkout";
 import { normalizeReturnRequest } from "@/domain/order/returns";
@@ -107,7 +108,7 @@ export function createSupabaseOrderRepository(): OrderRepository {
       return data ? toInvoice(data as InvoiceRow) : null;
     },
     async issueInvoice(orderId, vatBp) {
-      const { data, error } = await supabase().rpc("issue_invoice", { p_order_id: orderId, p_vat_bp: vatBp });
+      const { data, error } = await supabase().rpc("issue_invoice", { p_order_id: orderId, p_vat_bp: vatBp, p_issuer_nif: brand.taxId });
       raise(error);
       return toInvoice(data as InvoiceRow);
     },
