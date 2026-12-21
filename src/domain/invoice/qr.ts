@@ -9,12 +9,12 @@ export function qrModules(text: string): boolean[][] {
   return Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_, col) => qr.isDark(row, col)));
 }
 
-/** SVG del QR con zona de silencio de 4 módulos. Sin dependencias de React. */
-export function qrSvg(text: string, pixels = 140): string {
+const QUIET = 4;
+
+/** Trazado SVG del QR (módulos oscuros como rectángulos) y tamaño del lienzo con zona de silencio. */
+export function qrPath(text: string): { size: number; d: string } {
   const modules = qrModules(text);
-  const quiet = 4;
-  const size = modules.length + quiet * 2;
-  let path = "";
+  let d = "";
   modules.forEach((row, y) => {
     let x = 0;
     while (x < row.length) {
@@ -24,9 +24,15 @@ export function qrSvg(text: string, pixels = 140): string {
       }
       let end = x;
       while (end < row.length && row[end]) end += 1;
-      path += `M${x + quiet} ${y + quiet}h${end - x}v1h${x - end}z`;
+      d += `M${x + QUIET} ${y + QUIET}h${end - x}v1h${x - end}z`;
       x = end;
     }
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${pixels}" height="${pixels}" shape-rendering="crispEdges" role="img" aria-label="Código QR de cotejo de la factura"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+  return { size: modules.length + QUIET * 2, d };
+}
+
+/** SVG del QR como texto (para exportar o probar). */
+export function qrSvg(text: string, pixels = 140): string {
+  const { size, d } = qrPath(text);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${pixels}" height="${pixels}" shape-rendering="crispEdges" role="img" aria-label="Código QR de cotejo de la factura"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }

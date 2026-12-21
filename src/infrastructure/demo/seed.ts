@@ -1,3 +1,4 @@
+import type { InvoiceRecord } from "@/domain/invoice/verifactu";
 import { quote } from "@/domain/pricing/pricing";
 import type { PaymentMethod } from "@/domain/checkout/checkout";
 import type { Coupon } from "@/domain/coupon/coupon";
@@ -417,6 +418,8 @@ export type DemoDb = {
   orderEvents?: OrderEvent[];
   /** Facturas emitidas (la numeración se deduce de ellas, sin huecos). */
   invoices?: Invoice[];
+  /** Registros de facturación encadenados (uno por factura emitida). */
+  invoiceRecords?: InvoiceRecord[];
 };
 
 export const seedCoupons: Coupon[] = [
