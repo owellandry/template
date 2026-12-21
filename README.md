@@ -40,7 +40,7 @@ Abre la dirección que imprime Vite: te llevará a `/setup`. Elige el modo **dem
 Para probar con datos reales, elige **Supabase** en el paso de datos y sigue la sección siguiente.
 
 ```bash
-bun run test       # pruebas del dominio, del Worker y de los adaptadores
+bun run test       # dominio, Worker, adaptadores y componentes (*.test.ts y *.test.tsx)
 bun run typecheck  # TypeScript en modo estricto
 bun run build      # build de producción
 ```
@@ -192,7 +192,7 @@ Arquitectura hexagonal con módulos pequeños, divididos por concepto:
 - `src/ui/` — adaptadores de entrada: páginas (incluido el asistente de `/setup`), layouts, componentes y estilos.
 - `src/app/` — arranque y rutas públicas/privadas con carga por chunk.
 - `worker/` — el Worker de Cloudflare: API de instalación sobre KV, límite de intentos y cabeceras de seguridad. Son funciones puras que se prueban con un KV falso.
-- `tests/` — todas las pruebas.
+- `tests/` — todas las pruebas. Los `*.test.tsx` son de componentes (React Testing Library sobre happy-dom: `tests/helpers/dom.ts` registra el DOM y `tests/helpers/shop-harness.tsx` monta un `ShopContext` real sobre el almacén demo).
 - `docs/contracts/` — contratos entre la tienda y el Worker (pagos).
 
 El plan de lo que falta está en `ROADMAP.md`.

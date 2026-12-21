@@ -16,7 +16,7 @@ import { couponSummary } from "@/domain/coupon/coupon";
 import { variantLabel } from "@/domain/product/stock";
 
 export function CheckoutPage() {
-  useTitle("Pago");
+  useTitle(t("checkout.title"));
   const navigate = useNavigate();
   const { products, cart, placeOrder, settings, coupon, payment } = useShop();
   const [error, setError] = useState("");
@@ -71,8 +71,8 @@ export function CheckoutPage() {
   if (cart.length === 0) {
     return (
       <div className="wrap page narrow">
-        <h1>No hay nada que pagar.</h1>
-        <Link to="/catalogo">Volver al catálogo</Link>
+        <h1>{t("checkout.nothing")}</h1>
+        <Link to="/catalogo">{t("common.backToCatalog")}</Link>
       </div>
     );
   }
@@ -85,9 +85,9 @@ export function CheckoutPage() {
   } catch (caught) {
     return (
       <div className="wrap page narrow">
-        <h1>Hay que revisar la cesta.</h1>
-        <p>{caught instanceof Error ? caught.message : "No pude calcular el pedido."}</p>
-        <Link to="/cesta">Volver a la cesta</Link>
+        <h1>{t("checkout.review")}</h1>
+        <p>{caught instanceof Error ? caught.message : t("checkout.calcError")}</p>
+        <Link to="/cesta">{t("checkout.backToCart")}</Link>
       </div>
     );
   }
@@ -99,7 +99,7 @@ export function CheckoutPage() {
       destination: { country: form.country, postalCode: form.postalCode },
     });
   } catch (caught) {
-    shippingError = caught instanceof Error ? caught.message : "No puedo calcular el envío.";
+    shippingError = caught instanceof Error ? caught.message : t("checkout.shippingError");
   }
   const collecting = pickup && canPickup;
 
@@ -110,7 +110,7 @@ export function CheckoutPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!paymentMethod) {
-      setError("La tienda no tiene ningún método de pago activo.");
+      setError(t("checkout.noMethod"));
       return;
     }
     setPending(true);
@@ -131,14 +131,14 @@ export function CheckoutPage() {
           return;
         } catch (caught) {
           // El pedido ya existe: se va a la página del pedido, donde se puede reintentar el pago.
-          const message = caught instanceof Error ? caught.message : "No pude abrir el pago con tarjeta.";
+          const message = caught instanceof Error ? caught.message : t("checkout.cardError");
           navigate(`/gracias/${order.number}`, { state: { order, paymentError: message } });
           return;
         }
       }
       navigate(`/gracias/${order.number}`, { state: { order } });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "No pude guardar el pedido.");
+      setError(caught instanceof Error ? caught.message : t("checkout.saveError"));
       setPending(false);
     }
   }
@@ -147,27 +147,27 @@ export function CheckoutPage() {
     <div className="wrap page">
       <div className="section-head">
         <div>
-          <p className="eyebrow">Pago</p>
-          <h1>Dónde lo mandamos</h1>
+          <p className="eyebrow">{t("checkout.title")}</p>
+          <h1>{t("checkout.heading")}</h1>
         </div>
       </div>
       <form className="checkout-grid" onSubmit={(event) => void onSubmit(event)}>
         <div className="stack">
           {canPickup ? (
             <fieldset className="choices">
-              <legend>Cómo lo recibes</legend>
+              <legend>{t("checkout.delivery")}</legend>
               <label className={!collecting ? "on" : ""}>
                 <input type="radio" name="entrega" checked={!collecting} onChange={() => setPickup(false)} />
                 <span>
-                  <strong>Envío a casa</strong>
-                  <small>Según tu código postal y tu país.</small>
+                  <strong>{t("checkout.home")}</strong>
+                  <small>{t("checkout.homeHint")}</small>
                 </span>
               </label>
               <label className={collecting ? "on" : ""}>
                 <input type="radio" name="entrega" checked={collecting} onChange={() => setPickup(true)} />
                 <span>
                   <strong>{settings.shipping.pickupLabel}</strong>
-                  <small>Sin gastos de envío. Te avisamos cuando esté listo.</small>
+                  <small>{t("checkout.pickupHint")}</small>
                 </span>
               </label>
             </fieldset>
@@ -194,41 +194,42 @@ export function CheckoutPage() {
               {t("checkout.account.hint")} <Link to="/cuenta/entrar">{t("account.login.submit")}</Link>
             </p>
           )}
-          <Field label="Nombre de quien recibe">
-            <input value={form.customerName} onChange={(event) => update("customerName", event.target.value)} required />
+          <Field label={t("checkout.name")}>
+            <input autoComplete="name" value={form.customerName} onChange={(event) => update("customerName", event.target.value)} required />
           </Field>
           <div className="two">
-            <Field label="Correo">
+            <Field label={t("checkout.email")}>
               <input
                 type="email"
+                autoComplete="email"
                 value={form.customerEmail}
                 onChange={(event) => update("customerEmail", event.target.value)}
                 required
               />
             </Field>
-            <Field label="Teléfono, si quieres">
-              <input value={form.customerPhone} onChange={(event) => update("customerPhone", event.target.value)} />
+            <Field label={t("checkout.phone")}>
+              <input type="tel" autoComplete="tel" value={form.customerPhone} onChange={(event) => update("customerPhone", event.target.value)} />
             </Field>
           </div>
-          <Field label="Dirección">
-            <input value={form.addressLine} onChange={(event) => update("addressLine", event.target.value)} required={!collecting} />
+          <Field label={t("checkout.address")}>
+            <input autoComplete="street-address" value={form.addressLine} onChange={(event) => update("addressLine", event.target.value)} required={!collecting} />
           </Field>
           <div className="two">
-            <Field label="Código postal">
-              <input value={form.postalCode} onChange={(event) => update("postalCode", event.target.value)} required={!collecting} />
+            <Field label={t("checkout.postal")}>
+              <input autoComplete="postal-code" value={form.postalCode} onChange={(event) => update("postalCode", event.target.value)} required={!collecting} />
             </Field>
-            <Field label="Ciudad">
-              <input value={form.city} onChange={(event) => update("city", event.target.value)} required={!collecting} />
+            <Field label={t("checkout.city")}>
+              <input autoComplete="address-level2" value={form.city} onChange={(event) => update("city", event.target.value)} required={!collecting} />
             </Field>
           </div>
-          <Field label="País">
-            <input value={form.country} onChange={(event) => update("country", event.target.value)} required />
+          <Field label={t("checkout.country")}>
+            <input autoComplete="country-name" value={form.country} onChange={(event) => update("country", event.target.value)} required />
           </Field>
-          <Field label="Nota para el pedido">
+          <Field label={t("checkout.notes")}>
             <textarea value={form.notes} onChange={(event) => update("notes", event.target.value)} />
           </Field>
           <fieldset className="choices">
-            <legend>Cómo pagas</legend>
+            <legend>{t("checkout.pay")}</legend>
             {methods.includes("transferencia") ? (
               <label className={paymentMethod === "transferencia" ? "on" : ""}>
                 <input
@@ -238,8 +239,8 @@ export function CheckoutPage() {
                   onChange={() => setChosen("transferencia")}
                 />
                 <span>
-                  <strong>Transferencia</strong>
-                  <small>Te dejamos el importe y el número de pedido. El taller no envía hasta que entra el pago.</small>
+                  <strong>{t("checkout.transfer")}</strong>
+                  <small>{t("checkout.transferHint")}</small>
                 </span>
               </label>
             ) : null}
@@ -252,8 +253,8 @@ export function CheckoutPage() {
                   onChange={() => setChosen("contra_entrega")}
                 />
                 <span>
-                  <strong>Contra entrega</strong>
-                  <small>Pagas al recibir. Confirma que el taller acepta este modo antes de usarlo de verdad.</small>
+                  <strong>{t("checkout.cod")}</strong>
+                  <small>{t("checkout.codHint")}</small>
                 </span>
               </label>
             ) : null}
@@ -266,8 +267,8 @@ export function CheckoutPage() {
                   onChange={() => setChosen("tarjeta")}
                 />
                 <span>
-                  <strong>Tarjeta</strong>
-                  <small>Pagas ahora en la página segura de Stripe. Nosotros no vemos los datos de la tarjeta.</small>
+                  <strong>{t("checkout.card")}</strong>
+                  <small>{t("checkout.cardHint")}</small>
                 </span>
               </label>
             ) : null}
@@ -277,17 +278,21 @@ export function CheckoutPage() {
               {shippingError}
             </p>
           ) : null}
-          {error ? <p className="form-error">{error}</p> : null}
+          {error ? (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          ) : null}
           <button className="btn solid w-full" type="submit" disabled={pending || !paymentMethod || !!shippingError}>
             {pending
-              ? "Guardando…"
+              ? t("checkout.saving")
               : paymentMethod === "tarjeta"
-                ? `Pagar con tarjeta · ${euros(priced.totalCents)}`
-                : `Confirmar pedido · ${euros(priced.totalCents)}`}
+                ? t("checkout.payCard", { total: euros(priced.totalCents) })
+                : t("checkout.confirm", { total: euros(priced.totalCents) })}
           </button>
         </div>
         <aside className="summary">
-          <h2>Resumen</h2>
+          <h2>{t("checkout.summary")}</h2>
           <ul>
             {priced.lines.map((line) => (
               <li key={`${line.product.id}:${line.variant?.id ?? ""}`}>
@@ -301,22 +306,20 @@ export function CheckoutPage() {
           </ul>
           {priced.discountCents > 0 && priced.coupon ? (
             <p>
-              <span>
-                Cupón {priced.coupon.code} ({couponSummary(priced.coupon)})
-              </span>
+              <span>{t("checkout.coupon", { code: priced.coupon.code, summary: couponSummary(priced.coupon) })}</span>
               <span>−{euros(priced.discountCents)}</span>
             </p>
           ) : null}
           <p>
-            <span>Envío · {priced.shippingLabel}</span>
-            <span>{priced.shippingCents === 0 ? "Gratis" : euros(priced.shippingCents)}</span>
+            <span>{t("checkout.shippingLine", { label: priced.shippingLabel })}</span>
+            <span>{priced.shippingCents === 0 ? t("common.free") : euros(priced.shippingCents)}</span>
           </p>
           <p className="total">
-            <span>Total</span>
+            <span>{t("common.total")}</span>
             <span>{euros(priced.totalCents)}</span>
           </p>
           <p className="muted" style={{ fontSize: "0.88rem", marginTop: "1rem" }}>
-            El precio se calcula en el servidor. El coste del proveedor no se muestra al cliente.
+            {t("checkout.serverNote")}
           </p>
         </aside>
       </form>

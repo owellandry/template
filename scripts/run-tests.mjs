@@ -28,6 +28,6 @@ args.push(...files);
 const result = spawnSync(process.execPath, args, {
   cwd: root,
   stdio: "inherit",
-  env: { ...process.env, TSX_TSCONFIG_PATH: "tsconfig.app.json" },
+  env: { ...process.env, TSX_TSCONFIG_PATH: "tsconfig.tests.json" },
 });
 process.exit(result.status ?? 1);
