@@ -1,5 +1,6 @@
 import type { Product } from "@/domain/product/product";
 import { foldText } from "@/domain/shipping/shipping";
+import { fuzzyScore } from "./fuzzy";
 
 export type SortKey = "novedad" | "precio_asc" | "precio_desc" | "nombre";
 
@@ -23,6 +24,8 @@ export type CatalogQuery = {
 };
 
 export type CatalogPage = {
+  /** `true` si no había coincidencias exactas y se muestran resultados aproximados (búsqueda tolerante). */
+  approximate?: boolean;
   items: Product[];
   total: number;
   page: number;
@@ -53,6 +56,17 @@ export function matchesQuery(product: Product, query: string): boolean {
   return terms.every((term) => haystack.includes(term));
 }
 
+/** Texto en el que busca la búsqueda: nombre, categoría, descripción y variantes. */
+function searchableText(product: Product): string {
+  return [product.name, product.category, product.description, ...product.variants.flatMap((variant) => [variant.size, variant.color])].join(" ");
+}
+
+/** Puntuación tolerante a erratas (0 = no casa). Ver `fuzzyScore`. */
+export function fuzzyMatchScore(product: Product, query: string): number {
+  // El nombre pesa más que el resto del texto.
+  return Math.max(fuzzyScore(product.name, query), fuzzyScore(searchableText(product), query) * 0.9);
+}
+
 export function sortProducts(products: Product[], sort: SortKey): Product[] {
   const copy = [...products];
   if (sort === "precio_asc") return copy.sort((a, b) => a.priceCents - b.priceCents);
@@ -62,17 +76,36 @@ export function sortProducts(products: Product[], sort: SortKey): Product[] {
 }
 
 export function searchProducts(products: Product[], query: CatalogQuery, pageSize = PAGE_SIZE): CatalogPage {
-  const matching = products.filter((product) => {
+  const filtered = products.filter((product) => {
     if (!product.active) return false;
     if (query.category && product.category !== query.category) return false;
     if (query.minCents !== null && product.priceCents < query.minCents) return false;
     if (query.maxCents !== null && product.priceCents > query.maxCents) return false;
-    return matchesQuery(product, query.q);
+    return true;
   });
-  const sorted = sortProducts(matching, query.sort);
+  let matching = filtered.filter((product) => matchesQuery(product, query.q));
+  let approximate = false;
+  let sorted: Product[];
+  if (matching.length === 0 && normalizeSearch(query.q).length >= 3) {
+    // Sin coincidencias exactas: se prueba con la búsqueda tolerante a erratas («lampra» → «Lámpara»).
+    const scored = filtered
+      .map((product) => ({ product, score: fuzzyMatchScore(product, query.q) }))
+      .filter((entry) => entry.score > 0);
+    approximate = scored.length > 0;
+    matching = scored.map((entry) => entry.product);
+    const byScore = new Map(scored.map((entry) => [entry.product.id, entry.score]));
+    // Con el orden por defecto manda el parecido; si el usuario elige otro orden, se respeta.
+    sorted =
+      query.sort === "novedad"
+        ? [...matching].sort((a, b) => (byScore.get(b.id) ?? 0) - (byScore.get(a.id) ?? 0) || b.createdAt.localeCompare(a.createdAt))
+        : sortProducts(matching, query.sort);
+  } else {
+    sorted = sortProducts(matching, query.sort);
+  }
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const page = Math.min(Math.max(1, Math.floor(query.page) || 1), pages);
   return {
+    approximate,
     items: sorted.slice((page - 1) * pageSize, page * pageSize),
     total: sorted.length,
     page,

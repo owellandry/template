@@ -1,7 +1,7 @@
 import type { Env, RateLimitBinding } from "./env";
 import { createRateLimiter, type RateLimiter, type RateLimitResult } from "./rate-limit";
 
-export type LimitGroup = "setup" | "payments" | "images" | "emails" | "newsletter";
+export type LimitGroup = "setup" | "payments" | "images" | "emails" | "newsletter" | "search";
 
 const BINDINGS: Record<LimitGroup, keyof Env> = {
   setup: "RL_SETUP",
@@ -9,6 +9,7 @@ const BINDINGS: Record<LimitGroup, keyof Env> = {
   images: "RL_IMAGES",
   emails: "RL_EMAILS",
   newsletter: "RL_NEWSLETTER",
+  search: "RL_SEARCH",
 };
 
 const MEMORY_LIMITS: Record<LimitGroup, { limit: number; windowMs: number }> = {
@@ -17,13 +18,14 @@ const MEMORY_LIMITS: Record<LimitGroup, { limit: number; windowMs: number }> = {
   images: { limit: 30, windowMs: 60_000 },
   emails: { limit: 120, windowMs: 60_000 },
   newsletter: { limit: 10, windowMs: 60_000 },
+  search: { limit: 30, windowMs: 60_000 },
 };
 
 export type GroupLimiters = Record<LimitGroup, RateLimiter>;
 
 export function createGroupLimiters(now?: () => number): GroupLimiters {
   const make = (group: LimitGroup): RateLimiter => createRateLimiter({ ...MEMORY_LIMITS[group], now });
-  return { setup: make("setup"), payments: make("payments"), images: make("images"), emails: make("emails"), newsletter: make("newsletter") };
+  return { setup: make("setup"), payments: make("payments"), images: make("images"), emails: make("emails"), newsletter: make("newsletter"), search: make("search") };
 }
 
 /**

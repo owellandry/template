@@ -24,7 +24,7 @@ Las lee `cloudflare.config.ts` en el momento de desplegar (en GitHub: Settings �
 | Variable | Para qué |
 |---|---|
 | `CASA_LOTE_DOMAIN`, `CASA_LOTE_PUBLIC_URL` | dominio y URL pública |
-| `CASA_LOTE_FEATURES` | funciones opcionales: `payments`, `emails`, `queue`, `images`, `sentry` (separadas por comas) |
+| `CASA_LOTE_FEATURES` | funciones opcionales: `payments`, `emails`, `queue`, `images`, `sentry`, `stock`, `ai` (separadas por comas) |
 | `CASA_LOTE_SUPABASE_URL`, `CASA_LOTE_SUPABASE_ANON_KEY` | opcionales: si faltan, el Worker usa la conexión elegida en `/setup` |
 | `CASA_LOTE_MAIL_FROM` | remitente de los emails |
 | `CASA_LOTE_ANALYTICS_TOKEN` | token de Cloudflare Web Analytics (público) |
@@ -40,6 +40,8 @@ Cada función declarada **exige** sus secretos. Créalos antes de desplegar con 
 | `queue` | cola `casa-lote-emails` (productor y consumidor) |
 | `images` | bucket R2 `casa-lote-images` |
 | `sentry` | `SENTRY_DSN` |
+| `stock` | `SUPABASE_SERVICE_ROLE_KEY` (cron de feeds de stock, `docs/proveedores.md`) |
+| `ai` | binding `AI` de Workers AI (búsqueda semántica, `docs/search.md`) |
 
 ## Workflow de GitHub Actions
 

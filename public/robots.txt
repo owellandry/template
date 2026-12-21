@@ -1,6 +1,7 @@
 User-agent: *
 Disallow: /admin
 Disallow: /setup
+Disallow: /proveedor
 Disallow: /api/
 Allow: /
 

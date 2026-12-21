@@ -1,3 +1,4 @@
+import { adminManifestEndpoint } from "./admin-manifest-api";
 import { resendCustomerEmailEndpoint, supplierOrderEndpoint } from "./admin-emails-api";
 import { handleEmailQueue, orderEventEndpoint, type QueueBatchLike } from "./emails-api";
 import { handleScheduled } from "./cron";
@@ -15,6 +16,7 @@ import { fail } from "./http";
 import { newsletterConfirm, newsletterSubscribe, newsletterUnsubscribe } from "./newsletter-api";
 import { publicConfigEndpoint } from "./public-config";
 import { robotsEndpoint, sitemapEndpoint } from "./sitemap-api";
+import { searchEndpoint } from "./search-api";
 
 export type { Env } from "./env";
 
@@ -54,6 +56,8 @@ export const routes: Route[] = [
   { method: "GET", path: "/images/*", handler: serveImage },
   { method: "GET", path: "/sitemap.xml", handler: sitemapEndpoint },
   { method: "GET", path: "/robots.txt", handler: robotsEndpoint },
+  { method: "GET", path: "/api/admin-manifest", handler: adminManifestEndpoint },
+  { method: "GET", path: "/api/search", handler: searchEndpoint, limit: "search" },
 ];
 
 const router = createRouter(routes);

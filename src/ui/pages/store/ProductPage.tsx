@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { BoughtTogether } from "@/ui/components/BoughtTogether";
 import { FavoriteButton, ProductCard, ProductGallery } from "@/ui/components/visuals";
 import { useShop } from "@/application/shop/shop-context";
 import { relatedProducts } from "@/domain/catalog/search";
@@ -202,6 +203,7 @@ export function ProductPage() {
           </div>
         </section>
       ) : null}
+      <BoughtTogether product={product} products={products} />
       {viewed.length > 0 ? (
         <section aria-labelledby="vistos">
           <h2 id="vistos">{t("product.viewed")}</h2>

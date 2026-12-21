@@ -3,7 +3,15 @@ import { assertBuyer } from "@/domain/checkout/checkout";
 import { enabledPaymentMethods } from "@/domain/checkout/payment-methods";
 import { normalizeCode } from "@/domain/coupon/coupon";
 import { payments, shop } from "@/domain/shared/shop";
-import { invoiceSeries, canInvoice, nextInvoiceNumber, type Invoice } from "@/domain/order/invoice";
+import { invoiceSeries, canInvoice, formatInvoiceNumber, invoiceLines, nextInvoiceNumber, type Invoice } from "@/domain/order/invoice";
+import {
+  DEFAULT_INVOICE_TYPE,
+  expeditionDate,
+  sealRecord,
+  vatTotalOf,
+  zonedTimestamp,
+} from "@/domain/invoice/verifactu";
+import { brand } from "@/domain/shared/brand";
 import type { NewOrderNotice, Order, OrderEvent, PublicOrder } from "@/domain/order/order";
 import { canRequestReturn, normalizeReturnRequest } from "@/domain/order/returns";
 import { quote } from "@/domain/pricing/pricing";
@@ -263,7 +271,24 @@ export function createDemoOrderRepository(store: DemoStore): OrderRepository {
         vatBp,
         issuedAt: new Date().toISOString(),
       };
+      // Registro de facturación encadenado con el anterior (ver docs/verifactu.md).
+      const records = db.invoiceRecords ?? [];
+      const issued = new Date(invoice.issuedAt);
+      const record = await sealRecord(
+        {
+          issuerTaxId: brand.taxId,
+          invoiceNumber: formatInvoiceNumber(invoice.series, invoice.number),
+          issueDate: expeditionDate(issued),
+          invoiceType: DEFAULT_INVOICE_TYPE,
+          vatTotalCents: vatTotalOf(invoiceLines(order, vatBp).lines),
+          grossTotalCents: order.totalCents,
+          generatedAt: zonedTimestamp(issued),
+        },
+        records.reduce<(typeof records)[number] | null>((last, entry) => (!last || entry.seq > last.seq ? entry : last), null),
+        { id: crypto.randomUUID(), invoiceId: invoice.id },
+      );
       db.invoices = [...invoices, invoice];
+      db.invoiceRecords = [...records, record];
       store.write(db);
       return invoice;
     },

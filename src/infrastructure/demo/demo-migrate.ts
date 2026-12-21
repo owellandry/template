@@ -70,5 +70,6 @@ export function migrateDemoDb(raw: unknown): DemoDb | null {
     },
     orderEvents: Array.isArray(raw.orderEvents) ? (raw.orderEvents as DemoDb["orderEvents"]) : [],
     invoices: Array.isArray(raw.invoices) ? (raw.invoices as DemoDb["invoices"]) : [],
+    invoiceRecords: Array.isArray(raw.invoiceRecords) ? (raw.invoiceRecords as DemoDb["invoiceRecords"]) : [],
   };
 }
