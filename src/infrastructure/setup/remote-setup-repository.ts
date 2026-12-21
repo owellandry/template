@@ -33,15 +33,47 @@ async function errorFrom(response: Response): Promise<SetupError> {
   return new SetupError(message, response.status);
 }
 
+/** El Worker existe pero no pudo responder (límite de peticiones o error del servidor). */
+export class SetupUnavailableError extends Error {
+  constructor(readonly status: number) {
+    super("No pude consultar la instalación en el servidor. Vuelve a probar en unos segundos.");
+    this.name = "SetupUnavailableError";
+  }
+}
+
+type Sleep = (ms: number) => Promise<void>;
+const wait: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const RETRY_DELAYS_MS = [400, 1200];
+
 /**
  * Lee el estado público de la instalación en el Worker. Devuelve null si no hay
- * Worker (la ruta devuelve el index.html de la SPA o falla la red).
+ * Worker (la ruta devuelve el index.html de la SPA o falla la red). Si el Worker
+ * responde con un error JSON (429 o 5xx), reintenta y, si sigue fallando, lanza
+ * `SetupUnavailableError`: un fallo pasajero no debe hacer creer que no hay Worker
+ * y enseñar el instalador local.
  */
-export async function fetchRemoteStatus(fetchImpl: Fetch = fetch): Promise<SetupStatus | null> {
-  try {
-    const response = await fetchImpl("/api/setup", { headers: { accept: "application/json" } });
-    if (!(response.headers.get("content-type") ?? "").includes("json")) return null;
-    const body: unknown = await response.json();
+export async function fetchRemoteStatus(fetchImpl: Fetch = fetch, sleep: Sleep = wait): Promise<SetupStatus | null> {
+  for (let attempt = 0; ; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetchImpl("/api/setup", { headers: { accept: "application/json" } });
+    } catch {
+      return null;
+    }
+    const isJson = (response.headers.get("content-type") ?? "").includes("json");
+    if (!isJson) return null;
+    if (!response.ok && (response.status === 429 || response.status >= 500)) {
+      const delay = RETRY_DELAYS_MS[attempt];
+      if (delay === undefined) throw new SetupUnavailableError(response.status);
+      await sleep(delay);
+      continue;
+    }
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      return null;
+    }
     if (!isStatusBody(body)) return null;
     const config = body.installed ? migrateSetup(body.config) : null;
     return {
@@ -52,8 +84,6 @@ export async function fetchRemoteStatus(fetchImpl: Fetch = fetch): Promise<Setup
       config,
       message: body.message,
     };
-  } catch {
-    return null;
   }
 }
 
