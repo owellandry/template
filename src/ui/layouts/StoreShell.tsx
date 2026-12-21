@@ -11,7 +11,8 @@ import { t } from "@/ui/i18n/i18n";
 import { useJsonLd } from "@/ui/seo/use-seo";
 
 export function StoreShell() {
-  const { cart, mode, error } = useShop();
+  const { cart, mode, error, settings } = useShop();
+  const theme = settings.theme;
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const count = cart.reduce((sum, line) => sum + line.qty, 0);
@@ -31,7 +32,9 @@ export function StoreShell() {
 
   return (
     <div className="store">
-      <p className="announcement">{t("shell.announcement")}</p>
+      {theme?.showAnnouncement === false ? null : (
+        <p className="announcement">{theme?.announcement ? theme.announcement : t("shell.announcement")}</p>
+      )}
       <header className="site-header">
         <div className="wrap header-row">
           <Link className="brand" to="/">
@@ -75,6 +78,17 @@ export function StoreShell() {
           <nav className="footer-links" aria-label={t("shell.footer.links")}>
             <Link to="/catalogo">{t("shell.nav.catalog")}</Link>
             <Link to="/seguimiento">{t("shell.footer.track")}</Link>
+            {theme?.footerLinks.map((link) =>
+              link.url.startsWith("/") ? (
+                <Link key={`${link.label}${link.url}`} to={link.url}>
+                  {link.label}
+                </Link>
+              ) : (
+                <a key={`${link.label}${link.url}`} href={link.url} rel="noopener noreferrer">
+                  {link.label}
+                </a>
+              ),
+            )}
             <Link to="/admin">{t("shell.footer.panel")}</Link>
           </nav>
           <div className="footer-extra">

@@ -14,5 +14,8 @@ export function createDemoSettingsRepository(store: DemoStore): SettingsReposito
       db.settings = structuredClone(next);
       store.write(db);
     },
+    async syncSale() {
+      // En la demo, moneda y pagos los lee el dominio de la configuración instalada.
+    },
   };
 }

@@ -32,6 +32,7 @@ const productRow: ProductRow = {
   supplier_stock: "bajo",
   active: true,
   featured: false,
+  archived: false,
   created_at: "2026-12-01T00:00:00Z",
 };
 

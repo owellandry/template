@@ -12,6 +12,13 @@ import type { CartLine } from "@/domain/cart/cart";
 import type { Order } from "@/domain/order/order";
 import type { Product } from "@/domain/product/product";
 import type { Supplier } from "@/domain/supplier/supplier";
+import { applySetup } from "@/application/setup/apply-setup";
+import { applyTheme, cacheTheme } from "@/application/theme/apply-theme";
+import { archiveInput, applyBulkPatch, bulkPatchProblem, duplicateInput } from "@/domain/product/bulk";
+import { defaultTheme } from "@/domain/theme/theme";
+import { backendChanged } from "@/domain/setup/setup-config";
+import type { AdminRole } from "@/domain/team/roles";
+import { readSetup, updateSetup } from "@/infrastructure/setup/setup-store";
 import { ShopContext, type ShopValue } from "./shop-context";
 
 export function ShopProvider({ children }: { children: ReactNode }) {
@@ -32,6 +39,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartLine[]>(() => cartStorage.load());
   const [isAdmin, setIsAdmin] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
+  const [role, setRole] = useState<AdminRole | null>(null);
+  const [, setSetupRevision] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -71,6 +80,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
           ]);
           if (!live) return;
           setEmail(session.email);
+          setRole(session.role ?? "admin");
           setIsAdmin(true);
           setSuppliers(nextSuppliers);
           setOrders(nextOrders);
@@ -87,6 +97,13 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       live = false;
     };
   }, [backend]);
+
+  // El tema de la tienda: se aplica en cuanto llegan los ajustes y se guarda para el próximo arranque.
+  useEffect(() => {
+    const theme = settings.theme ?? defaultTheme();
+    applyTheme(theme);
+    cacheTheme(theme);
+  }, [settings.theme]);
 
   function rememberCart(lines: CartLine[]) {
     setCart(lines);
@@ -123,6 +140,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     cart,
     isAdmin,
     email,
+    role,
     addToCart(productId, qty = 1, variantId = null) {
       const product = products.find((entry) => entry.id === productId);
       if (!product || !product.active || isSoldOut(product)) return;
@@ -167,8 +185,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     },
     uploadImage: (file) => backend.images.upload(file),
     async saveSettings(next) {
-      await backend.settings.save(next);
-      setSettings(next);
+      // Quien guarda solo envío o tarjeta no pisa el tema.
+      const merged = { ...next, theme: next.theme ?? settings.theme };
+      await backend.settings.save(merged);
+      setSettings(merged);
     },
     async saveCoupon(input) {
       await backend.coupons.save(input);
@@ -181,12 +201,14 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     async signIn(nextEmail, password) {
       const session = await backend.auth.signIn(nextEmail, password);
       setEmail(session.email);
+      setRole(session.role ?? "admin");
       setIsAdmin(true);
       await reloadAdmin();
     },
     async signOut() {
       await backend.auth.signOut();
       setEmail(null);
+      setRole(null);
       setIsAdmin(false);
       setSuppliers([]);
       setOrders([]);
@@ -225,6 +247,59 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         setSuppliers(await backend.suppliers.list());
         setOrders(await backend.orders.list());
       }
+    },
+    async saveSetup(config, options = {}) {
+      const installed = readSetup();
+      const jwt = (await backend.auth.accessToken?.()) ?? null;
+      // Si cambia el backend no se copia nada al actual: la página pide recargar.
+      if (installed && !backendChanged(installed, config)) {
+        await backend.settings.syncSale({ shop: config.shop, payments: config.payments });
+      }
+      const saved = await updateSetup(config, { jwt, ...options });
+      applySetup(saved);
+      setSetupRevision((value) => value + 1);
+      return saved;
+    },
+    async duplicateProduct(id) {
+      const source = products.find((entry) => entry.id === id);
+      if (!source) throw new Error("Esa pieza ya no está.");
+      await backend.products.save(duplicateInput(source, products));
+      await reloadAdmin();
+    },
+    async setProductArchived(id, archived) {
+      const source = products.find((entry) => entry.id === id);
+      if (!source) throw new Error("Esa pieza ya no está.");
+      await backend.products.save(archiveInput(source, archived));
+      await reloadAdmin();
+    },
+    async bulkUpdateProducts(ids, patch) {
+      const problem = bulkPatchProblem(patch);
+      if (problem) throw new Error(problem);
+      const failed: string[] = [];
+      let done = 0;
+      for (const id of ids) {
+        const source = products.find((entry) => entry.id === id);
+        if (!source) continue;
+        try {
+          await backend.products.save(applyBulkPatch(source, patch));
+          done += 1;
+        } catch (caught) {
+          failed.push(`${source.name}: ${caught instanceof Error ? caught.message : "no se pudo guardar"}`);
+        }
+      }
+      await reloadAdmin();
+      return { done, failed };
+    },
+    loadAudit: () => backend.audit.list(),
+    loadTeam: () => backend.team.list(),
+    changeRole: (userId, nextRole) => backend.team.setRole(userId, nextRole),
+    promoteByEmail: (mail, nextRole) => backend.team.setRoleByEmail(mail, nextRole),
+    exportBackup: () => backend.backup.export(),
+    async importBackup(backup) {
+      const report = await backend.backup.import(backup);
+      await reloadAdmin();
+      setSettings(await backend.settings.load());
+      return report;
     },
   };
 
