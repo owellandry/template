@@ -47,6 +47,7 @@ export type Product = {
   variants: ProductVariant[];
   active: boolean;
   featured: boolean;
+  archived?: boolean;
   createdAt: string;
 };
 

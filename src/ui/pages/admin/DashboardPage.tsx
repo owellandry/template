@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
+import { BarChart } from "@/ui/components/charts";
 import { StatusPill } from "@/ui/components/visuals";
+import { monthLabel, monthlyReport, topProducts } from "@/domain/reports/reports";
 import { useShop } from "@/application/shop/shop-context";
 import { euros } from "@/domain/shared/money";
 import { formatDate } from "@/domain/shared/text";
@@ -48,6 +50,8 @@ export function DashboardPage() {
   const margin = alive.reduce((sum, order) => sum + (order.subtotalCents - order.discountCents - order.costCents), 0);
   const toCharge = orders.filter((order) => order.status === "nuevo");
   const toSend = orders.filter((order) => order.status === "pagado");
+  const lastMonths = monthlyReport(orders).slice(-6);
+  const best = topProducts(orders, "units", 3);
 
   return (
     <div className="page">
@@ -76,6 +80,26 @@ export function DashboardPage() {
             <b>{toSend.length}</b>
           </article>
         </div>
+        <section className="form-section" aria-labelledby="resumen-ventas">
+          <div className="admin-page-header">
+            <div>
+              <h2 id="resumen-ventas">Ventas por mes</h2>
+              <p className="muted">
+                {best.length > 0
+                  ? `Lo que más sale: ${best.map((row) => `${row.name} (${row.units})`).join(", ")}.`
+                  : "Cuando haya pedidos verás aquí cómo van."}
+              </p>
+            </div>
+            <Link to="/admin/informes">Ver informes</Link>
+          </div>
+          {lastMonths.length > 0 ? (
+            <BarChart
+              title="Ventas de los últimos meses"
+              description="Ventas de cada mes. Los datos completos están en la página de informes."
+              data={lastMonths.map((row) => ({ label: monthLabel(row.month), value: Math.max(0, row.revenueCents), display: euros(row.revenueCents) }))}
+            />
+          ) : null}
+        </section>
         <div className="queues">
           <Queue
             title="Por cobrar"

@@ -10,6 +10,13 @@ import type { Invoice } from "@/domain/order/invoice";
 import type { NewOrderNotice, Order, OrderEvent, OrderPatch, PublicOrder, ReturnReason } from "@/domain/order/order";
 import type { Product, ProductInput } from "@/domain/product/product";
 import type { Supplier, SupplierInput } from "@/domain/supplier/supplier";
+import type { ImportReport } from "@/application/ports/backup-repository";
+import type { UpdateAuth } from "@/application/ports/setup-repository";
+import type { AuditEntry } from "@/domain/audit/audit";
+import type { BackupFile } from "@/domain/backup/backup";
+import type { BulkPatch } from "@/domain/product/bulk";
+import type { SetupConfig } from "@/domain/setup/setup-config";
+import type { AdminRole, TeamMember, UserRole } from "@/domain/team/roles";
 
 export type ShopValue = {
   ready: boolean;
@@ -27,6 +34,8 @@ export type ShopValue = {
   cart: CartLine[];
   isAdmin: boolean;
   email: string | null;
+  /** Rol de la sesión del panel (null si no hay sesión). */
+  role: AdminRole | null;
   addToCart: (productId: string, qty?: number, variantId?: string | null) => void;
   setQty: (productId: string, qty: number, variantId?: string | null) => void;
   clearCart: () => void;
@@ -61,6 +70,18 @@ export type ShopValue = {
   newOrders: NewOrderNotice[];
   clearNewOrders: () => void;
   resetDemo: () => Promise<void>;
+  /** Edita marca, envío, moneda y pagos de la instalación (y los copia a `shop_settings`). */
+  saveSetup: (config: SetupConfig, options?: Pick<UpdateAuth, "token" | "confirmBackendChange">) => Promise<SetupConfig>;
+  duplicateProduct: (id: string) => Promise<void>;
+  setProductArchived: (id: string, archived: boolean) => Promise<void>;
+  /** Aplica el mismo cambio a varias piezas. Devuelve cuántas se guardaron y los fallos. */
+  bulkUpdateProducts: (ids: string[], patch: BulkPatch) => Promise<{ done: number; failed: string[] }>;
+  loadAudit: () => Promise<AuditEntry[]>;
+  loadTeam: () => Promise<TeamMember[]>;
+  changeRole: (userId: string, role: UserRole) => Promise<void>;
+  promoteByEmail: (email: string, role: AdminRole) => Promise<TeamMember>;
+  exportBackup: () => Promise<BackupFile>;
+  importBackup: (backup: BackupFile) => Promise<ImportReport>;
 };
 
 export const ShopContext = createContext<ShopValue | null>(null);

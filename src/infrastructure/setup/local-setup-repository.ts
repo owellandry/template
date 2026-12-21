@@ -1,9 +1,11 @@
-import { SetupError, type SetupRepository, type SetupStatus } from "@/application/ports/setup-repository";
+import { SetupError, type SetupRepository, type SetupStatus, type UpdateAuth } from "@/application/ports/setup-repository";
 import {
   isSetupComplete,
   migrateSetup,
+  normalizeSetup,
   setupProblem,
   SETUP_VERSION,
+  backendChanged,
   type SetupConfig,
 } from "@/domain/setup/setup-config";
 import { SETUP_KEY } from "@/infrastructure/storage-keys";
@@ -65,6 +67,21 @@ export function createLocalSetupRepository(message?: string): SetupRepository {
     },
     async reset() {
       storage()?.removeItem(SETUP_KEY);
+    },
+    async update(config: SetupConfig, auth: UpdateAuth) {
+      const installed = read();
+      if (!installed || !isSetupComplete(installed)) throw new SetupError("La tienda todavía no está instalada.", 409);
+      const next = normalizeSetup({ ...config, version: SETUP_VERSION });
+      const problem = setupProblem(next);
+      if (problem) throw new SetupError(problem, 400);
+      if (backendChanged(installed, next) && auth.confirmBackendChange !== true) {
+        throw new SetupError("Cambiar el backend necesita confirmación explícita.", 409);
+      }
+      const bin = storage();
+      if (!bin) throw new SetupError("Este navegador no deja guardar la configuración.");
+      const saved: SetupConfig = { ...next, completedAt: installed.completedAt };
+      bin.setItem(SETUP_KEY, JSON.stringify(saved));
+      return saved;
     },
   };
 }

@@ -15,6 +15,16 @@ export type SetupStatus = {
   message?: string;
 };
 
+/** Cómo se identifica quien edita la configuración ya instalada. */
+export type UpdateAuth = {
+  /** JWT de la sesión de admin de Supabase. */
+  jwt?: string | null;
+  /** Token de instalación (modo demo con Worker, donde no hay usuarios). */
+  token?: string;
+  /** Hace falta para cambiar el modo de datos, la URL o la clave. */
+  confirmBackendChange?: boolean;
+};
+
 export class SetupError extends Error {
   constructor(
     message: string,
@@ -32,4 +42,6 @@ export interface SetupRepository {
   verifyToken(token: string): Promise<void>;
   install(config: SetupConfig, token: string): Promise<SetupConfig>;
   reset(): Promise<void>;
+  /** Edita la configuración instalada (marca, envío, moneda, pagos). Nunca cambia el backend sin confirmación. */
+  update(config: SetupConfig, auth: UpdateAuth): Promise<SetupConfig>;
 }
