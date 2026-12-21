@@ -48,6 +48,8 @@ export default defineConfig((ctx) => {
         // Limpieza diaria y recordatorios de pedidos pendientes (worker/cron.ts).
         triggers.scheduled({ schedule: "0 3 * * *" }),
         triggers.scheduled({ schedule: "0 9 * * *" }),
+        // Sincronización de stock con los feeds CSV de los proveedores (worker/stock-sync.ts).
+        triggers.scheduled({ schedule: "30 4 * * *" }),
         features.has("queue") ? triggers.queue({ name: `casa-lote-emails${suffix}` }) : undefined,
       ].filter((trigger) => trigger !== undefined),
       env: {

@@ -82,6 +82,8 @@ export type ShopValue = {
   promoteByEmail: (email: string, role: AdminRole) => Promise<TeamMember>;
   exportBackup: () => Promise<BackupFile>;
   importBackup: (backup: BackupFile) => Promise<ImportReport>;
+  /** Vuelve a leer piezas, proveedores, pedidos y cupones (tras cambios hechos fuera del contexto, p. ej. sincronización de stock). */
+  reloadAdmin: () => Promise<void>;
 };
 
 export const ShopContext = createContext<ShopValue | null>(null);
