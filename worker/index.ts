@@ -40,8 +40,10 @@ export const routes: Route[] = [
   { method: "POST", path: "/api/newsletter/subscribe", handler: newsletterSubscribe, limit: "newsletter" },
   { method: "GET", path: "/api/newsletter/confirm", handler: newsletterConfirm, limit: "newsletter" },
   { method: "GET", path: "/api/newsletter/unsubscribe", handler: newsletterUnsubscribe, limit: "newsletter" },
+  // El estado público lo lee la SPA en cada carga de página (varias por minuto detrás de una misma IP): sin límite.
+  { method: "GET", path: "/api/setup", handler: setupHandler },
   ...SETUP_METHODS.flatMap((method) => [
-    { method, path: "/api/setup", handler: setupHandler, limit: "setup" as const },
+    ...(method === "GET" ? [] : [{ method, path: "/api/setup", handler: setupHandler, limit: "setup" as const }]),
     { method, path: "/api/setup/*", handler: setupHandler, limit: "setup" as const },
   ]),
   { method: "GET", path: "/api/payments/config", handler: paymentsConfig },

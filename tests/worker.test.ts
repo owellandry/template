@@ -234,12 +234,15 @@ describe("worker: límite de intentos", () => {
     assert.equal((await call(req("/api/setup/verify", { body: { token: TOKEN } }), env, deps)).status, 200);
   });
 
-  it("limita el ritmo general de peticiones por IP", async () => {
+  it("limita el ritmo general de peticiones de escritura por IP, pero no la lectura del estado", async () => {
     const env = freshEnv();
     const deps = makeDeps();
+    for (let index = 0; index < 100; index += 1) {
+      assert.equal((await call(req("/api/setup"), env, deps)).status, 200);
+    }
     let last = 200;
     for (let index = 0; index < 61; index += 1) {
-      last = (await call(req("/api/setup"), env, deps)).status;
+      last = (await call(req("/api/setup/verify", { body: { token: TOKEN } }), env, deps)).status;
     }
     assert.equal(last, 429);
   });
