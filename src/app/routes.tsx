@@ -31,6 +31,12 @@ const ThanksPage = chunk(() => import("@/ui/pages/store/ThanksPage"), "ThanksPag
 const LegalPage = chunk(() => import("@/ui/pages/store/LegalPage"), "LegalPage");
 const TrackPage = chunk(() => import("@/ui/pages/store/TrackPage"), "TrackPage");
 const FavoritesPage = chunk(() => import("@/ui/pages/store/FavoritesPage"), "FavoritesPage");
+const AccountPage = chunk(() => import("@/ui/pages/store/AccountPage"), "AccountPage");
+const CustomerLoginPage = chunk(() => import("@/ui/pages/store/AccountAuthPages"), "CustomerLoginPage");
+const CustomerRegisterPage = chunk(() => import("@/ui/pages/store/AccountAuthPages"), "CustomerRegisterPage");
+const CustomerForgotPage = chunk(() => import("@/ui/pages/store/AccountAuthPages"), "CustomerForgotPage");
+const CustomerResetPage = chunk(() => import("@/ui/pages/store/AccountAuthPages"), "CustomerResetPage");
+const NewsletterResultPage = chunk(() => import("@/ui/pages/store/NewsletterResultPage"), "NewsletterResultPage");
 
 // Panel
 const LoginPage = chunk(() => import("@/ui/pages/admin/LoginPage"), "LoginPage");
@@ -64,6 +70,12 @@ export const publicRoutes: RouteObject[] = [
       { path: "seguimiento", element: <TrackPage /> },
       { path: "legal/:slug", element: <LegalPage /> },
       { path: "favoritos", element: <FavoritesPage /> },
+      { path: "boletin/:estado", element: <NewsletterResultPage /> },
+      { path: "cuenta", element: <AccountPage /> },
+      { path: "cuenta/entrar", element: <CustomerLoginPage /> },
+      { path: "cuenta/registro", element: <CustomerRegisterPage /> },
+      { path: "cuenta/recuperar", element: <CustomerForgotPage /> },
+      { path: "cuenta/restablecer", element: <CustomerResetPage /> },
     ],
   },
 ];

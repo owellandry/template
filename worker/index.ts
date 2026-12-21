@@ -6,13 +6,15 @@ import { healthEndpoint } from "./health";
 import { serveImage, uploadImage } from "./images-api";
 import { createGroupLimiters } from "./limits";
 import { createRateLimiter } from "./rate-limit";
-import { paymentsStatus, createCheckoutSession, stripeWebhook } from "./payments-api";
+import { paymentsConfig, createCheckoutSession, stripeWebhook } from "./payments-api";
 import { reporterFor } from "./reporter";
 import { createRouter, dispatch, type AppDeps, type Handler, type Route } from "./router";
 import { withApiSecurity } from "./security";
 import { handleSetup } from "./setup-api";
 import { fail } from "./http";
-import { sitemapEndpoint } from "./sitemap-api";
+import { newsletterConfirm, newsletterSubscribe, newsletterUnsubscribe } from "./newsletter-api";
+import { publicConfigEndpoint } from "./public-config";
+import { robotsEndpoint, sitemapEndpoint } from "./sitemap-api";
 
 export type { Env } from "./env";
 
@@ -34,11 +36,15 @@ const SETUP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 /** Tabla de rutas de la API. Cada módulo exporta su handler; aquí solo se enlazan. */
 export const routes: Route[] = [
   { method: "GET", path: "/api/health", handler: healthEndpoint },
+  { method: "GET", path: "/api/public-config", handler: publicConfigEndpoint },
+  { method: "POST", path: "/api/newsletter/subscribe", handler: newsletterSubscribe, limit: "newsletter" },
+  { method: "GET", path: "/api/newsletter/confirm", handler: newsletterConfirm, limit: "newsletter" },
+  { method: "GET", path: "/api/newsletter/unsubscribe", handler: newsletterUnsubscribe, limit: "newsletter" },
   ...SETUP_METHODS.flatMap((method) => [
     { method, path: "/api/setup", handler: setupHandler, limit: "setup" as const },
     { method, path: "/api/setup/*", handler: setupHandler, limit: "setup" as const },
   ]),
-  { method: "GET", path: "/api/payments/status", handler: paymentsStatus },
+  { method: "GET", path: "/api/payments/config", handler: paymentsConfig },
   { method: "POST", path: "/api/payments/checkout-session", handler: createCheckoutSession, limit: "payments" },
   { method: "POST", path: "/api/payments/webhook", handler: stripeWebhook },
   { method: "POST", path: "/api/emails/order-event", handler: orderEventEndpoint, limit: "emails" },
@@ -47,6 +53,7 @@ export const routes: Route[] = [
   { method: "POST", path: "/api/images", handler: uploadImage, limit: "images" },
   { method: "GET", path: "/images/*", handler: serveImage },
   { method: "GET", path: "/sitemap.xml", handler: sitemapEndpoint },
+  { method: "GET", path: "/robots.txt", handler: robotsEndpoint },
 ];
 
 const router = createRouter(routes);

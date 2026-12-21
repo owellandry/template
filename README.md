@@ -42,7 +42,7 @@ Abre la dirección que imprime Vite: te llevará a `/setup`. Elige el modo **dem
 Para probar con datos reales, elige **Supabase** en el paso de datos y sigue la sección siguiente.
 
 ```bash
-bun run test       # pruebas del dominio, del Worker y de los adaptadores
+bun run test       # dominio, Worker, adaptadores y componentes (*.test.ts y *.test.tsx)
 bun run typecheck  # TypeScript en modo estricto
 bun run build      # build de producción
 ```
@@ -136,7 +136,9 @@ El Worker organiza la API en módulos con un router pequeño (`worker/router.ts`
 |---|---|---|
 | `GET /api/health` | versión, entorno, comprobaciones de KV y Supabase (503 si algo configurado falla) | siempre |
 | `GET /sitemap.xml` | rutas estáticas y productos activos (clave anon) | siempre |
-| `GET /api/payments/status`, `POST /api/payments/checkout-session`, `POST /api/payments/webhook` | Stripe Checkout por REST, con firma HMAC y pedido leído de Supabase | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` |
+| `POST /api/newsletter/subscribe`, `GET /api/newsletter/confirm\|unsubscribe` | doble opt-in de la newsletter (correo de confirmación con Resend o consola), ver `docs/contracts/newsletter.md` | `SUPABASE_SERVICE_ROLE_KEY` |
+| `GET /api/public-config` | token público de analítica | `CF_ANALYTICS_TOKEN` (opcional) |
+| `GET /api/payments/config`, `POST /api/payments/checkout-session`, `POST /api/payments/webhook` | Stripe Checkout por REST, firma HMAC, y RPC `mark_order_paid` / `release_unpaid_order` | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` |
 | `POST /api/emails/order-event` | emails de pedido (Resend o consola), con cola opcional | `EMAIL_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` (+ `RESEND_API_KEY`, `MAIL_FROM`) |
 | `POST /api/emails/supplier-order` | manda el pedido al taller por email (solo admin, JWT de Supabase) | `SUPABASE_SERVICE_ROLE_KEY` (+ `RESEND_API_KEY`, `MAIL_FROM`) |
 | `POST /api/admin/emails/order-event` | reenvía al cliente el email de un evento (solo admin; no expone el secreto del webhook) | `SUPABASE_SERVICE_ROLE_KEY` (+ `RESEND_API_KEY`, `MAIL_FROM`) |
@@ -145,7 +147,7 @@ El Worker organiza la API en módulos con un router pequeño (`worker/router.ts`
 - Cron diario: limpieza (`cleanup_expired()`) y recordatorio de pago (`docs/contracts/cron.md`).
 - **Database Webhook de Supabase** para los emails: en Database → Webhooks, tabla `orders`, eventos Insert y Update, `POST https://TU-DOMINIO/api/emails/order-event` con la cabecera `Authorization: Bearer <EMAIL_WEBHOOK_SECRET>`. Pasos completos en `docs/contracts/emails.md`.
 - Rate limit: bindings de Cloudflare (`RL_*`) con caída al limitador en memoria.
-- Analítica (Cloudflare Web Analytics, solo con consentimiento) y Sentry: `CF_ANALYTICS_TOKEN` y `SENTRY_DSN`. La CSP ya permite Stripe y la analítica.
+- Analítica (Cloudflare Web Analytics, solo con consentimiento) y Sentry: `CF_ANALYTICS_TOKEN` y `SENTRY_DSN`. El token lo publica `GET /api/public-config` y la tienda carga el script solo con consentimiento (`startAnalytics`). La CSP ya permite Stripe y la analítica.
 - La service role y el resto de secretos viven solo en el Worker: `bunx cf workers secrets update NOMBRE`. En local, `.dev.vars` (mira `.dev.vars.example`).
 - Entornos, dominio, previews, el workflow manual de despliegue y R2 frente a Supabase Storage: `docs/deploy.md`. Copias de seguridad y restauración: `docs/backups.md` y `scripts/backup.sh`. Contratos: `docs/contracts/`.
 - `public/_headers` se regenera desde `worker/security.ts` con `node --import tsx scripts/sync-headers.mjs`.
@@ -165,7 +167,7 @@ El Worker organiza la API en módulos con un router pequeño (`worker/router.ts`
 
 ### Pago con tarjeta (Stripe)
 
-Es opcional y viene apagado. Para encenderlo hacen falta tres cosas: ejecutar el `supabase/schema.sql` actualizado, que el Worker tenga las claves de Stripe y marcar «Ofrecer pago con tarjeta» en Ajustes. Sin las claves del Worker la opción no aparece en la tienda. La tienda crea el pedido y llama al Worker (`POST /api/payments/checkout-session`); el webhook de Stripe marca el pedido como pagado. El contrato exacto (petición, respuesta, eventos y cómo marcar el pedido) está en `docs/contracts/payments.md`. **El endpoint y el webhook del Worker todavía no están implementados.**
+Es opcional y viene apagado. Para encenderlo hacen falta tres cosas: ejecutar el `supabase/schema.sql` actualizado, que el Worker tenga las claves de Stripe y marcar «Ofrecer pago con tarjeta» en Ajustes. Sin las claves del Worker la opción no aparece en la tienda. La tienda crea el pedido y llama al Worker (`POST /api/payments/checkout-session`); el webhook de Stripe marca el pedido como pagado. El contrato exacto (petición, respuesta, eventos y cómo marcar el pedido) está en `docs/contracts/payments.md`.
 
 ### Cambios de esquema de la Fase 2
 
@@ -191,7 +193,7 @@ Si ya tenías Supabase, vuelve a ejecutar `supabase/schema.sql` (idempotente): a
 
 - **Páginas legales** (`/legal/terminos`, `privacidad`, `cookies`, `aviso-legal`, `devoluciones`): plantillas en español para una tienda en España (LSSI, RGPD, desistimiento de 14 días), con el nombre y el correo de la marca. Los datos fiscales opcionales (razón social, NIF/CIF y dirección) se piden en el paso «Marca» de `/setup`. **Son plantillas: que las revise un profesional antes de publicar.**
 - **Cookies**: banner con aceptar, rechazar y configurar. La elección se guarda en `localStorage` con versión (`casa-lote-consent`). Cualquier código no esencial (analítica) debe preguntar antes con `hasConsent("analytics")` de `src/application/consent/consent-store.ts`.
-- **SEO**: `useSeo` pone título, descripción, canonical, Open Graph, Twitter y JSON-LD por ruta; la ficha de producto añade el JSON-LD de producto y el layout el de organización. `public/robots.txt` bloquea `/admin` y `/setup`. El `sitemap.xml` lo genera `buildSitemap` (`src/domain/seo/sitemap.ts`); el Worker debe servirlo, ver `docs/contracts/sitemap.md`.
+- **SEO**: `useSeo` pone título, descripción, canonical, Open Graph, Twitter y JSON-LD por ruta; la ficha de producto añade el JSON-LD de producto y el layout el de organización. `public/robots.txt` bloquea `/admin` y `/setup`. El `sitemap.xml` lo genera `buildSitemap` (`src/domain/seo/sitemap.ts`); el Worker lo sirve en `/sitemap.xml` (y `/robots.txt` con el `Sitemap:` absoluto), ver `docs/contracts/sitemap.md`.
 - **Newsletter**: formulario en el pie con casilla de consentimiento explícito. En demo se guarda en el navegador; con Supabase, en `newsletter_subscribers` (alta anónima, lectura solo admin). El doble opt-in queda pendiente porque necesita enviar emails.
 - **i18n**: diccionario `es` y función `t` en `src/ui/i18n/`; el selector de idioma solo aparece si hay más de un idioma registrado. Hoy solo el layout de la tienda y las páginas nuevas usan `t`.
 - **PWA**: `manifest.webmanifest` e iconos (`node scripts/generate-icons.mjs` los regenera). El service worker (`public/sw.js`, solo en producción) únicamente cachea `/assets/*`; no toca `/api`, `/admin`, `/setup` ni las páginas.
@@ -207,7 +209,7 @@ Arquitectura hexagonal con módulos pequeños, divididos por concepto:
 - `src/ui/` — adaptadores de entrada: páginas (incluido el asistente de `/setup`), layouts, componentes y estilos.
 - `src/app/` — arranque y rutas públicas/privadas con carga por chunk.
 - `worker/` — el Worker de Cloudflare: API de instalación sobre KV, límite de intentos y cabeceras de seguridad. Son funciones puras que se prueban con un KV falso.
-- `tests/` — todas las pruebas.
+- `tests/` — todas las pruebas. Los `*.test.tsx` son de componentes (React Testing Library sobre happy-dom: `tests/helpers/dom.ts` registra el DOM y `tests/helpers/shop-harness.tsx` monta un `ShopContext` real sobre el almacén demo).
 - `docs/contracts/` — contratos entre la tienda y el Worker (pagos).
 
 El plan de lo que falta está en `ROADMAP.md`.

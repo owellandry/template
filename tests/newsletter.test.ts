@@ -18,10 +18,10 @@ describe("newsletter: dominio", () => {
 });
 
 describe("newsletter: adaptador demo", () => {
-  it("guarda el alta con la fecha de consentimiento y sin confirmar", async () => {
+  it("guarda el alta con la fecha de consentimiento y la confirma al instante (demo)", async () => {
     const repo = createDemoNewsletterRepository(new MemoryStorage(), () => new Date("2026-03-01T10:00:00Z"));
     await repo.subscribe({ email: "Ana@Correo.es", consent: true });
-    assert.deepEqual(repo.list(), [{ email: "ana@correo.es", consentAt: "2026-03-01T10:00:00.000Z", confirmed: false }]);
+    assert.deepEqual(repo.list(), [{ email: "ana@correo.es", consentAt: "2026-03-01T10:00:00.000Z", confirmed: true }]);
   });
 
   it("es idempotente y rechaza sin consentimiento", async () => {

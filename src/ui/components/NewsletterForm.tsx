@@ -2,12 +2,14 @@ import { useId, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { legalPath } from "@/domain/legal/legal-pages";
 import { newsletterProblem } from "@/domain/newsletter/newsletter";
+import type { NewsletterRepository } from "@/application/ports/newsletter-repository";
 import { createNewsletterRepository } from "@/infrastructure/newsletter/newsletter";
 import { t } from "@/ui/i18n/i18n";
 
-type Status = { kind: "idle" } | { kind: "sending" } | { kind: "done" } | { kind: "error"; message: string };
+type Status = { kind: "idle" } | { kind: "sending" } | { kind: "done"; pending: boolean } | { kind: "error"; message: string };
 
-export function NewsletterForm() {
+/** `repository` solo se pasa en tests; en la tienda se elige según el backend. */
+export function NewsletterForm({ repository: injected }: { repository?: NewsletterRepository } = {}) {
   const id = useId();
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
@@ -22,11 +24,11 @@ export function NewsletterForm() {
     }
     setStatus({ kind: "sending" });
     try {
-      const repository = await createNewsletterRepository();
-      await repository.subscribe({ email, consent });
+      const repository = injected ?? (await createNewsletterRepository());
+      const result = await repository.subscribe({ email, consent });
       setEmail("");
       setConsent(false);
-      setStatus({ kind: "done" });
+      setStatus({ kind: "done", pending: result.status === "pending" });
     } catch (error) {
       setStatus({
         kind: "error",
@@ -62,8 +64,8 @@ export function NewsletterForm() {
         </span>
       </label>
       <div aria-live="polite" role="status">
-        {status.kind === "done" ? <p>{t("newsletter.done")}</p> : null}
-        {status.kind === "error" ? <p className="form-error">{status.message}</p> : null}
+        {status.kind === "done" ? <p>{t(status.pending ? "newsletter.pending" : "newsletter.done")}</p> : null}
+        {status.kind === "error" ? <p className="form-error" role="alert">{status.message}</p> : null}
       </div>
     </form>
   );

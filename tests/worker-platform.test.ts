@@ -4,7 +4,7 @@ import { CRON_CLEANUP, CRON_REMINDERS, handleScheduled, runReminders } from "../
 import type { Env } from "../worker/env";
 import { handleRequest } from "../worker/index";
 import { consoleReporter, createSentryReporter, parseSentryDsn } from "../worker/reporter";
-import { buildSitemap } from "../worker/sitemap";
+import { buildSitemap } from "@/domain/seo/sitemap";
 import { CLOCK_START, fakeFetch, FakeKv, makeDeps, ORDER_ID, request } from "./helpers/worker-fakes";
 
 type SentryPart = {
@@ -18,16 +18,17 @@ type SentryPart = {
 describe("sitemap", () => {
   it("genera las rutas estáticas y los productos válidos, con escape", () => {
     const xml = buildSitemap("https://tienda.example/", [
-      { slug: "lampara-luna", lastmod: "2026-12-01T10:00:00Z" },
+      { slug: "lampara-luna", updatedAt: "2026-12-01T10:00:00Z" },
       { slug: "malo<script>" },
-      { slug: "taza", lastmod: "no-fecha" },
+      { slug: "taza", updatedAt: "no-fecha" },
     ]);
     assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
     assert.ok(xml.includes("<loc>https://tienda.example/</loc>"));
     assert.ok(xml.includes("<loc>https://tienda.example/catalogo</loc>"));
-    assert.ok(xml.includes("<loc>https://tienda.example/producto/lampara-luna</loc><lastmod>2026-12-01</lastmod>"));
+    assert.ok(xml.includes("<loc>https://tienda.example/producto/lampara-luna</loc><lastmod>2026-12-01T10:00:00.000Z</lastmod>"));
     assert.ok(xml.includes("<loc>https://tienda.example/producto/taza</loc></url>"));
-    assert.ok(!xml.includes("script"));
+    assert.ok(!xml.includes("<script"));
+    assert.ok(xml.includes("<loc>https://tienda.example/legal/terminos</loc>"));
   });
 
   it("GET /sitemap.xml lee productos activos con la clave anon", async () => {
@@ -50,6 +51,16 @@ describe("sitemap", () => {
     const env: Env = { SUPABASE_URL: "https://abc.supabase.co", SUPABASE_ANON_KEY: "anon", PUBLIC_URL: "https://mi.tienda" };
     const text = await (await handleRequest(request("/sitemap.xml"), env, makeDeps({ fetch: broken.fetch }))).text();
     assert.ok(text.includes("https://mi.tienda/catalogo") && !text.includes("/producto/"));
+  });
+});
+
+describe("robots", () => {
+  it("GET /robots.txt añade el Sitemap absoluto del dominio", async () => {
+    const env: Env = { PUBLIC_URL: "https://mi.tienda/" };
+    const response = await handleRequest(request("/robots.txt"), env, makeDeps());
+    const text = await response.text();
+    assert.match(text, /Disallow: \/admin/);
+    assert.match(text, /Sitemap: https:\/\/mi\.tienda\/sitemap\.xml/);
   });
 });
 

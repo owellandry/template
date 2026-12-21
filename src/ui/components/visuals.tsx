@@ -1,6 +1,7 @@
-import { statusMeta } from "@/ui/labels";
+import { t } from "@/ui/i18n/i18n";
+import { leadLabel, statusLabel } from "@/ui/i18n/store-labels";
 import { euros } from "@/domain/shared/money";
-import { leadText, safeImage } from "@/domain/shared/text";
+import { safeImage } from "@/domain/shared/text";
 import { useShop } from "@/application/shop/shop-context";
 import type { OrderStatus } from "@/domain/order/order";
 import type { Motif, Product } from "@/domain/product/product";
@@ -53,14 +54,14 @@ export function ProductGallery({ product }: { product: Product }) {
     <div className="gallery">
       <ProductVisual product={product} alt={product.name} src={current} />
       {photos.length > 1 ? (
-        <ul className="gallery-thumbs" aria-label="Fotos de la pieza">
+        <ul className="gallery-thumbs" aria-label={t("gallery.label")}>
           {photos.map((photo, position) => (
             <li key={photo}>
               <button
                 type="button"
                 className={position === index ? "on" : ""}
                 onClick={() => setIndex(position)}
-                aria-label={`Ver la foto ${position + 1} de ${photos.length}`}
+                aria-label={t("gallery.photo", { n: position + 1, total: photos.length })}
                 aria-current={position === index}
               >
                 <img src={safeImage(photo) ?? ""} alt="" />
@@ -81,7 +82,7 @@ export function FavoriteButton({ product }: { product: Product }) {
       type="button"
       className={`fav ${on ? "on" : ""}`}
       aria-pressed={on}
-      aria-label={on ? `Quitar ${product.name} de favoritos` : `Guardar ${product.name} en favoritos`}
+      aria-label={on ? t("fav.remove", { name: product.name }) : t("fav.add", { name: product.name })}
       onClick={() => favorites.toggle(product.id)}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20">
@@ -98,7 +99,7 @@ export function FavoriteButton({ product }: { product: Product }) {
 }
 
 export function StatusPill({ status }: { status: OrderStatus }) {
-  return <span className={`pill ${status}`}>{statusMeta[status].label}</span>;
+  return <span className={`pill ${status}`}>{statusLabel(status)}</span>;
 }
 
 export function ProductCard({ product }: { product: Product }) {
@@ -120,30 +121,31 @@ export function ProductCard({ product }: { product: Product }) {
         <h3>{product.name}</h3>
       </Link>
       <p className="muted" style={{ fontSize: "0.88rem" }}>
-        {leadText(product.leadDays)} · {product.category}
+        {leadLabel(product.leadDays)} · {product.category}
       </p>
       {low && (
         <p style={{ color: stock.color, fontSize: "0.82rem", fontWeight: 600, margin: "4px 0 8px" }}>
-          Quedan pocas
+          {t("card.lowStock")}
         </p>
       )}
       <div className="price-row">
         <strong>
-          {range.min !== range.max ? "Desde " : ""}
+          {range.min !== range.max ? t("card.fromPrice") : ""}
           {euros(range.min)}
         </strong>
         {hasVariants && !soldOut ? (
           <Link className="btn tiny" to={`/producto/${product.slug}`}>
-            Elegir
+            {t("card.choose")}
           </Link>
         ) : (
           <button
             className="btn tiny"
             type="button"
             disabled={soldOut || inCart}
+            aria-label={inCart || soldOut ? undefined : t("card.addNamed", { name: product.name })}
             onClick={() => !soldOut && addToCart(product.id)}
           >
-            {inCart ? "En cesta" : soldOut ? "Agotado" : "Añadir"}
+            {inCart ? t("card.inCart") : soldOut ? t("card.soldOut") : t("card.add")}
           </button>
         )}
       </div>

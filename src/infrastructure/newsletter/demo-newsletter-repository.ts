@@ -22,9 +22,12 @@ export function createDemoNewsletterRepository(
       if (problem) throw new Error(problem);
       const email = normalizeEmail(input.email);
       const all = list();
-      if (all.some((entry) => entry.email === email)) return;
-      all.push({ email, consentAt: now().toISOString(), confirmed: false });
-      storage.setItem(NEWSLETTER_KEY, JSON.stringify(all));
+      // Demo: sin correos, así que el doble opt-in se confirma al instante.
+      if (!all.some((entry) => entry.email === email)) {
+        all.push({ email, consentAt: now().toISOString(), confirmed: true });
+        storage.setItem(NEWSLETTER_KEY, JSON.stringify(all));
+      }
+      return { status: "confirmed" };
     },
   };
 }
