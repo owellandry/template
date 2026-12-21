@@ -34,6 +34,11 @@ export type RateLimitBinding = {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 };
 
+/** Binding de Workers AI: lo mínimo que usamos (compatible con `Ai`). Sin él, /api/search queda desactivado. */
+export type AiBinding = {
+  run(model: string, input: { text: string[] }): Promise<unknown>;
+};
+
 /** Mensaje que viaja por la cola de emails. */
 export type EmailQueueMessage = { kind: "order-event"; event: unknown };
 
@@ -78,9 +83,15 @@ export type Env = {
   /** Token de Cloudflare Web Analytics (público); solo se carga con consentimiento. */
   CF_ANALYTICS_TOKEN?: string;
 
+  /** Workers AI para la búsqueda semántica (opcional). */
+  AI?: AiBinding;
+  /** Modelo de embeddings de Workers AI; por defecto `@cf/baai/bge-m3` (multilingüe). */
+  AI_EMBEDDING_MODEL?: string;
+
   /** Bindings de rate limit de Cloudflare; si faltan, se usa el limitador en memoria. */
   RL_SETUP?: RateLimitBinding;
   RL_PAYMENTS?: RateLimitBinding;
   RL_IMAGES?: RateLimitBinding;
   RL_EMAILS?: RateLimitBinding;
+  RL_SEARCH?: RateLimitBinding;
 };
