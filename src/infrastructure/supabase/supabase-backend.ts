@@ -1,5 +1,6 @@
 import type { ShopBackend } from "@/application/ports/shop-backend";
 import { createSupabaseAuth } from "./supabase-auth";
+import { createSupabaseCustomerAccount } from "./supabase-customer-account";
 import { createSupabaseCouponRepository } from "./supabase-coupon-repository";
 import { createSupabaseImageStorage } from "./supabase-image-storage";
 import { createSupabaseSettingsRepository } from "./supabase-settings-repository";
@@ -17,6 +18,7 @@ export function createSupabaseBackend(): ShopBackend {
     settings: createSupabaseSettingsRepository(),
     images: createSupabaseImageStorage(),
     auth: createSupabaseAuth(),
+    customer: createSupabaseCustomerAccount(),
     async resetDemo() {
       throw new Error("Los datos reales no se restauran desde aquí.");
     },

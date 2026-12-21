@@ -1,4 +1,5 @@
 import type { AuthGateway } from "./auth-gateway";
+import type { CustomerAccount } from "./customer-account";
 import type { CouponRepository } from "./coupon-repository";
 import type { ImageStorage } from "./image-storage";
 import type { OrderRepository } from "./order-repository";
@@ -17,5 +18,7 @@ export type ShopBackend = {
   settings: SettingsRepository;
   images: ImageStorage;
   auth: AuthGateway;
+  /** Cuentas de cliente (opcionales). */
+  customer: CustomerAccount;
   resetDemo: () => Promise<void>;
 };

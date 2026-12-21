@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { brand } from "@/domain/shared/brand";
+import { useCustomer } from "@/application/customer/customer-context";
 import { useShop } from "@/application/shop/shop-context";
 import { organizationJsonLd } from "@/domain/seo/json-ld";
 import { legalLinks, legalPath } from "@/domain/legal/legal-pages";
@@ -13,6 +14,7 @@ import { startAnalytics } from "@/infrastructure/analytics/cloudflare-analytics"
 
 export function StoreShell() {
   const { cart, mode, error } = useShop();
+  const { session } = useCustomer();
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const count = cart.reduce((sum, line) => sum + line.qty, 0);
@@ -53,6 +55,10 @@ export function StoreShell() {
           <nav id="nav-principal" aria-label={t("shell.nav.main")} className={open ? "open" : ""}>
             <Link to="/catalogo">{t("shell.nav.catalog")}</Link>
             <Link to="/seguimiento">{t("shell.nav.track")}</Link>
+            <Link to="/favoritos">{t("shell.nav.favorites")}</Link>
+            <Link to={session ? "/cuenta" : "/cuenta/entrar"}>
+              {session ? t("shell.nav.account") : t("shell.nav.signIn")}
+            </Link>
             <Link to="/cesta">{count > 0 ? t("shell.nav.cartCount", { count }) : t("shell.nav.cart")}</Link>
           </nav>
         </div>
