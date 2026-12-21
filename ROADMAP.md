@@ -25,9 +25,9 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Lint y formato**: Biome (o ESLint + Prettier) con script `bun run lint` y `bun run format` · S · crítico
 - [x] **CI**: GitHub Actions que corra typecheck, tests y build en cada push/PR · S · crítico
 - [x] **Tests de dominio ampliados**: reglas de producto/proveedor, máquina de estados de pedido, precios límite · M · alto
-- [ ] **Tests de adaptadores**: repositorios demo con store en memoria, mapeadores de Supabase, `setup-store` _(falta `setup-store`, va con Fase 1)_ · M · alto
+- [x] **Tests de adaptadores**: repositorios demo con store en memoria, mapeadores de Supabase, `setup-store` _(repositorios local y remoto de la instalación en `tests/setup.test.ts` y `tests/setup-config-update.test.ts`)_ · M · alto
 - [x] **Tests de componentes**: React Testing Library + happy-dom para el flujo de cesta, el formulario de pago, la cuenta de cliente y la accesibilidad de la tienda _(`*.test.tsx`, mismo runner de node:test)_ · M · medio
-- [ ] **E2E**: Playwright con el flujo `/setup → demo → compra → panel` · L · alto
+- [x] **E2E**: Playwright con el flujo `/setup → demo → compra → panel` _(Chromium, `bun run test:e2e`, job `e2e` en CI; instalación, compra, stock, cuenta, panel, legal, teclado y axe; ver README)_ · L · alto
 - [x] **Cobertura** y umbral mínimo · S · medio
 - [x] **Error boundary** global + pantalla de error amable · S · alto
 - [x] **`.editorconfig`, `engines`, `packageManager`** para fijar entorno · S · medio
@@ -68,7 +68,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Favoritos / lista de deseos** · M · bajo · *en localStorage; enlazado desde la cabecera*
 - [x] **Newsletter** _(doble opt-in por el Worker, baja con enlace; en demo se confirma al instante; ver `docs/contracts/newsletter.md`)_ · S · bajo
 - [x] **i18n y multi-moneda** _(toda la tienda pasa por `t` y el diccionario `es`; no hay otros idiomas. El panel y los mensajes de error del dominio quedan en español fijo; moneda configurable en /setup y formato por locale)_ (opcional si el negocio es solo España) · L · bajo
-- [ ] **Accesibilidad**: auditoría axe, navegación por teclado, contraste _(revisión de código y arreglos hechos, incluidas las páginas de comercio, con tests de componentes; ver `docs/a11y.md`; falta pasar axe y probar con lector de pantalla)_ · M · alto
+- [x] **Accesibilidad**: auditoría axe, navegación por teclado, contraste _(axe en E2E sobre tienda, panel e instalador sin violaciones serias ni críticas, y flujo de compra solo con teclado; ver `docs/a11y.md`. El lector de pantalla no se ha probado)_ · M · alto
 - [x] **PWA**: manifest, iconos y service worker mínimo (solo `/assets/*`) · S · bajo
 
 ## Fase 3 · Panel

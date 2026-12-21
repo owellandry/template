@@ -18,7 +18,11 @@ import {
 import { formatMoney } from "@/domain/shared/money";
 import { defaultPaymentSettings, defaultShippingSettings } from "@/domain/shared/shop";
 import { seedProducts } from "@/infrastructure/demo/seed";
-import { fetchRemoteStatus, createRemoteSetupRepository } from "@/infrastructure/setup/remote-setup-repository";
+import {
+  fetchRemoteStatus,
+  createRemoteSetupRepository,
+  SetupUnavailableError,
+} from "@/infrastructure/setup/remote-setup-repository";
 import { createLocalSetupRepository } from "@/infrastructure/setup/local-setup-repository";
 import { clearDraft, readDraft, writeDraft } from "@/infrastructure/setup/setup-draft";
 import { provisionSupabase, shopSettingsRow, type ProvisionClient } from "@/infrastructure/supabase/supabase-provisioner";
@@ -258,6 +262,34 @@ describe("cliente del Worker", () => {
         throw new TypeError("network");
       }),
       null,
+    );
+  });
+
+  it("un 429 o 5xx pasajero del Worker se reintenta y no cae al modo local", async () => {
+    let calls = 0;
+    const sleeps: number[] = [];
+    const status = await fetchRemoteStatus(
+      async () => {
+        calls += 1;
+        if (calls < 3) return jsonResponse({ error: "rate_limited" }, calls === 1 ? 429 : 503);
+        return jsonResponse({ service: "casa-lote-setup", installed: false, ready: true, requiresToken: true, config: null });
+      },
+      async (ms) => {
+        sleeps.push(ms);
+      },
+    );
+    assert.equal(calls, 3);
+    assert.deepEqual(sleeps, [400, 1200]);
+    assert.equal(status?.source, "server");
+  });
+
+  it("si el Worker sigue fallando lanza SetupUnavailableError en vez de devolver null", async () => {
+    await assert.rejects(
+      fetchRemoteStatus(
+        async () => jsonResponse({ error: "boom" }, 500),
+        async () => undefined,
+      ),
+      (error: unknown) => error instanceof SetupUnavailableError && error.status === 500,
     );
   });
 
