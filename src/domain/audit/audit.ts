@@ -2,7 +2,7 @@
  * Registro de auditoría de los cambios del panel. En Supabase lo rellenan triggers
  * (tabla `audit_log`); en la demo lo escribe un decorador de los repositorios.
  */
-export const AUDIT_ENTITIES = ["product", "supplier", "coupon", "settings", "profile"] as const;
+export const AUDIT_ENTITIES = ["product", "supplier", "coupon", "settings", "profile", "stock_sync"] as const;
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number];
 export type AuditAction = "create" | "update" | "delete";
 
@@ -12,6 +12,7 @@ export const entityLabels: Record<AuditEntity, string> = {
   coupon: "Cupón",
   settings: "Ajustes",
   profile: "Rol de usuario",
+  stock_sync: "Sincronización de stock",
 };
 export const actionLabels: Record<AuditAction, string> = {
   create: "Creó",

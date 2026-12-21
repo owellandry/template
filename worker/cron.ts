@@ -2,9 +2,11 @@ import { deliverOrderEmail } from "./emails-api";
 import type { Env } from "./env";
 import { createLogger } from "./logger";
 import { serviceClient } from "./supabase";
+import { runStockSync } from "./stock-sync";
 
 export const CRON_CLEANUP = "0 3 * * *";
 export const CRON_REMINDERS = "0 9 * * *";
+export const CRON_STOCK = "30 4 * * *";
 
 /** Llama a la RPC `cleanup_expired()` (ver docs/contracts/cron.md). */
 export async function runCleanup(env: Env, fetchFn: typeof fetch): Promise<unknown> {
@@ -57,6 +59,11 @@ export async function handleScheduled(
   if (cron === CRON_REMINDERS) {
     const result = await runReminders(env, fetchFn, now, { logSink });
     log.log("info", "cron_reminders", result);
+    return;
+  }
+  if (cron === CRON_STOCK) {
+    const result = await runStockSync(env, fetchFn, now, { logSink });
+    log.log("info", "cron_stock_sync", { skipped: result.skipped, feeds: result.results.length });
     return;
   }
   const result = await runCleanup(env, fetchFn);

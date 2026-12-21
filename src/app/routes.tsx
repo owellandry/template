@@ -50,6 +50,12 @@ const ReportsPage = chunk(() => import("@/ui/pages/admin/ReportsPage"), "Reports
 const TeamPage = chunk(() => import("@/ui/pages/admin/TeamPage"), "TeamPage");
 const AuditPage = chunk(() => import("@/ui/pages/admin/AuditPage"), "AuditPage");
 
+// Portal de proveedor
+const SupplierLoginPage = chunk(() => import("@/ui/pages/supplier/SupplierPortal"), "SupplierLoginPage");
+const SupplierGuard = chunk(() => import("@/ui/pages/supplier/SupplierPortal"), "SupplierGuard");
+const SupplierStockPage = chunk(() => import("@/ui/pages/supplier/SupplierPortal"), "SupplierStockPage");
+const SupplierOrdersPage = chunk(() => import("@/ui/pages/supplier/SupplierPortal"), "SupplierOrdersPage");
+
 /** Rutas públicas: la tienda, envuelta en su layout. */
 export const publicRoutes: RouteObject[] = [
   {
@@ -96,10 +102,24 @@ export const privateRoutes: RouteObject[] = [
   },
 ];
 
+/** Portal de proveedor: acceso propio y rutas protegidas por su guard (cuentas con rol `supplier`). */
+export const supplierRoutes: RouteObject[] = [
+  { path: "proveedor/entrar", element: <SupplierLoginPage /> },
+  {
+    path: "proveedor",
+    element: <SupplierGuard />,
+    children: [
+      { index: true, element: <SupplierStockPage /> },
+      { path: "pedidos", element: <SupplierOrdersPage /> },
+    ],
+  },
+];
+
 export const appRoutes: RouteObject[] = [
   { path: "setup", element: <SetupPage /> },
   ...publicRoutes,
   ...authRoutes,
   ...privateRoutes,
+  ...supplierRoutes,
   { path: "*", element: <NotFoundPage /> },
 ];
