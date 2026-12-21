@@ -16,6 +16,9 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
+  // Nunca se guarda nada con credenciales ni del panel: ni peticiones con Authorization,
+  // ni /admin, /proveedor, /api, ni otros orígenes (Supabase). Solo /assets/* con hash.
+  if (request.headers.has("authorization")) return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith("/assets/")) return;
   event.respondWith(
@@ -25,6 +28,22 @@ self.addEventListener("fetch", (event) => {
       const response = await fetch(request);
       if (response.ok) cache.put(request, response.clone());
       return response;
+    }),
+  );
+});
+
+// Aviso de pedido nuevo (lo muestra el panel con showNotification): al tocarlo se abre o se enfoca el panel.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "/admin/pedidos";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const open = clients.find((client) => new URL(client.url).pathname.startsWith("/admin"));
+      if (open && "focus" in open) {
+        if ("navigate" in open) open.navigate(target).catch(() => undefined);
+        return open.focus();
+      }
+      return self.clients.openWindow(target);
     }),
   );
 });

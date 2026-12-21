@@ -1,10 +1,11 @@
 # Contrato del cron
 
-Código: `worker/cron.ts`. Las expresiones están en `cloudflare.config.ts` (`triggers.scheduled`) y deben coincidir con `CRON_CLEANUP` y `CRON_REMINDERS`.
+Código: `worker/cron.ts`. Las expresiones están en `cloudflare.config.ts` (`triggers.scheduled`) y deben coincidir con `CRON_CLEANUP`, `CRON_REMINDERS` y `CRON_STOCK`.
 
 | Cron (UTC) | Tarea |
 |---|---|
 | `0 3 * * *` | Limpieza: llama a la RPC `cleanup_expired()` |
+| `30 4 * * *` | Sincronización de stock: descarga los feeds CSV de `supplier_feeds` y aplica con `apply_stock_changes` (`docs/proveedores.md`) |
 | `0 9 * * *` | Recordatorio de pago: pedidos `nuevo` por `transferencia` con entre 24 h y 7 días, un aviso por pedido (`email:recordatorio_pago:<id>` en KV) |
 
 Ambas necesitan `SUPABASE_SERVICE_ROLE_KEY`; sin él, no hacen nada. Sin KV, el recordatorio se repetiría cada día durante su ventana: usa siempre el KV.
