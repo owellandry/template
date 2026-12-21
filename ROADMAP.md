@@ -58,14 +58,14 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Envío por zona** y opción de recogida · M · alto
 - [x] **Pasarela de pago** (Stripe) además de transferencia y contra entrega · L · alto · *un solo contrato cliente/Worker (`docs/contracts/payments.md`), con tests de integración; sin probar contra Stripe real*
 - [x] **Emails transaccionales** (confirmación, enviado, entregado) con Resend o Cloudflare Email · L · alto — Resend por fetch y consola en dev; falta un botón de reenvío en el panel
-- [ ] **Cuenta de cliente**: registro, login e historial de pedidos · L · alto
+- [x] **Cuenta de cliente**: registro, login, recuperar clave, direcciones e historial de pedidos (opcional; compra como invitado siempre; ver `docs/contracts/accounts.md`) · L · alto
 - [x] **Devoluciones y reembolsos** · M · medio · *el reembolso del dinero se hace fuera de la app; aquí se registra y se marca el pedido*
 - [x] **Páginas legales**: términos, privacidad, cookies, aviso legal, devoluciones _(plantillas en `/legal/:slug` con los datos de la marca; las debe revisar un profesional)_ · M · crítico
 - [x] **Consentimiento de cookies** (si se añade analítica): banner y `hasConsent('analytics')` · S · alto
 - [x] **SEO**: metadatos por ruta, Open Graph, `sitemap.xml`, `robots.txt`, JSON-LD de producto _(un solo generador en `src/domain/seo`, servido por el Worker; ver `docs/contracts/sitemap.md`)_ · M · alto
 - [x] **Búsqueda y filtros**: mejor búsqueda, orden, rango de precio, paginación · M · medio
 - [x] **Relacionados y vistos hace poco** · S · medio
-- [x] **Favoritos / lista de deseos** · M · bajo · *en localStorage; falta enlazar `/favoritos` desde la cabecera (StoreShell)*
+- [x] **Favoritos / lista de deseos** · M · bajo · *en localStorage; enlazado desde la cabecera*
 - [x] **Newsletter** _(doble opt-in por el Worker, baja con enlace; en demo se confirma al instante; ver `docs/contracts/newsletter.md`)_ · S · bajo
 - [ ] **i18n y multi-moneda** _(infraestructura mínima: `t`, diccionario `es`, formato de dinero por locale; solo migrados StoreShell y páginas nuevas)_ (opcional si el negocio es solo España) · L · bajo
 - [ ] **Accesibilidad**: auditoría axe, navegación por teclado, contraste _(revisión de código y arreglos hechos, ver `docs/a11y.md`; falta pasar axe y lector de pantalla, y las páginas de comercio)_ · M · alto

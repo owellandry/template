@@ -607,13 +607,13 @@ begin
     id, number, status, customer_name, customer_email, customer_phone,
     address_line, city, postal_code, country, notes, payment_method,
     shipping_method, shipping_zone, coupon_code, discount_cents,
-    subtotal_cents, shipping_cents, total_cents, cost_cents, supplier_ref
+    subtotal_cents, shipping_cents, total_cents, cost_cents, supplier_ref, customer_id
   ) values (
     new_id, new_number, 'nuevo',
     customer_name, customer_email, phone,
     address_line, city, postal_code, country, notes, payment,
     shipping_method, shipping_zone, coalesce(coupon.code, ''), discount,
-    subtotal, shipping, total, cost, ''
+    subtotal, shipping, total, cost, '', auth.uid()
   );
 
   insert into public.order_items (
@@ -1339,3 +1339,125 @@ revoke all on function public.newsletter_unsubscribe(text) from public, anon, au
 grant execute on function public.newsletter_subscribe(text) to service_role;
 grant execute on function public.newsletter_confirm(text) to service_role;
 grant execute on function public.newsletter_unsubscribe(text) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- Cuentas de cliente (opcionales: la compra como invitado sigue disponible).
+-- Supabase Auth crea el usuario y el trigger casa_lote_handle_new_user le da el rol 'customer'.
+-- ---------------------------------------------------------------------------
+
+-- Pedido de un usuario con sesión: lo rellena place_order con auth.uid(); null si compró como invitado.
+alter table public.orders add column if not exists customer_id uuid references auth.users (id) on delete set null;
+create index if not exists orders_customer_id_idx on public.orders (customer_id) where customer_id is not null;
+
+-- Direcciones guardadas: cada usuario solo ve y toca las suyas.
+create table if not exists public.customer_addresses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  label text not null default 'Casa',
+  full_name text not null,
+  phone text not null default '',
+  address_line text not null,
+  city text not null,
+  postal_code text not null,
+  country text not null default 'España',
+  is_default boolean not null default false,
+  created_at timestamptz not null default now(),
+  constraint customer_addresses_label_len check (char_length(label) between 1 and 30),
+  constraint customer_addresses_name_len check (char_length(full_name) between 2 and 80),
+  constraint customer_addresses_phone_len check (char_length(phone) <= 30),
+  constraint customer_addresses_address_len check (char_length(address_line) between 4 and 160),
+  constraint customer_addresses_city_len check (char_length(city) between 2 and 80),
+  constraint customer_addresses_postal_len check (char_length(postal_code) between 3 and 12),
+  constraint customer_addresses_country_len check (char_length(country) between 2 and 40)
+);
+create index if not exists customer_addresses_user_idx on public.customer_addresses (user_id);
+-- Una sola dirección predeterminada por usuario.
+create unique index if not exists customer_addresses_default_key on public.customer_addresses (user_id) where is_default;
+
+alter table public.customer_addresses enable row level security;
+
+drop policy if exists "cliente lee sus direcciones" on public.customer_addresses;
+create policy "cliente lee sus direcciones" on public.customer_addresses
+  for select to authenticated using (user_id = auth.uid());
+
+drop policy if exists "cliente crea sus direcciones" on public.customer_addresses;
+create policy "cliente crea sus direcciones" on public.customer_addresses
+  for insert to authenticated with check (user_id = auth.uid());
+
+drop policy if exists "cliente edita sus direcciones" on public.customer_addresses;
+create policy "cliente edita sus direcciones" on public.customer_addresses
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "cliente borra sus direcciones" on public.customer_addresses;
+create policy "cliente borra sus direcciones" on public.customer_addresses
+  for delete to authenticated using (user_id = auth.uid());
+
+revoke all on public.customer_addresses from anon, authenticated;
+grant select, insert, update, delete on public.customer_addresses to authenticated;
+
+-- Historial de pedidos del cliente. No se da acceso directo a `orders` a los clientes: esa tabla tiene
+-- cost_cents y supplier_ref (margen y proveedor), que no deben salir. Esta función devuelve solo los suyos
+-- (customer_id = auth.uid()) y solo las columnas que puede ver el cliente.
+create or replace function public.my_orders()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'number', o.number,
+    'status', o.status,
+    'created_at', o.created_at,
+    'payment_method', o.payment_method,
+    'shipping_method', o.shipping_method,
+    'city', o.city,
+    'subtotal_cents', o.subtotal_cents,
+    'discount_cents', o.discount_cents,
+    'shipping_cents', o.shipping_cents,
+    'total_cents', o.total_cents,
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', i.name, 'variant_label', i.variant_label, 'qty', i.qty, 'unit_price_cents', i.unit_price_cents
+      ) order by i.name)
+      from public.order_items i where i.order_id = o.id
+    ), '[]'::jsonb),
+    'return_request', (
+      select jsonb_build_object('reason', r.reason, 'status', r.status, 'note', r.note, 'created_at', r.created_at)
+      from public.order_returns r where r.order_id = o.id
+    )
+  ) order by o.created_at desc), '[]'::jsonb)
+  from public.orders o
+  where o.customer_id is not null and o.customer_id = auth.uid();
+$$;
+
+-- Vincula a la cuenta los pedidos anteriores hechos como invitado con el mismo correo, pero solo si el
+-- correo de la cuenta está verificado (si no, cualquiera se registraría con un correo ajeno y vería sus pedidos).
+create or replace function public.link_my_orders()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  account auth.users%rowtype;
+  linked integer;
+begin
+  if auth.uid() is null then
+    raise exception 'not_authenticated';
+  end if;
+  select * into account from auth.users where id = auth.uid();
+  if not found or account.email is null or account.email_confirmed_at is null then
+    return 0;
+  end if;
+  update public.orders set customer_id = account.id
+    where customer_id is null and lower(customer_email) = lower(account.email);
+  get diagnostics linked = row_count;
+  return linked;
+end;
+$$;
+
+revoke all on function public.my_orders() from public, anon, authenticated;
+revoke all on function public.link_my_orders() from public, anon, authenticated;
+grant execute on function public.my_orders() to authenticated;
+grant execute on function public.link_my_orders() to authenticated;

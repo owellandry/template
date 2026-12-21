@@ -2,7 +2,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Field } from "@/ui/components/Field";
 import { quote } from "@/domain/pricing/pricing";
+import { useCustomer } from "@/application/customer/customer-context";
 import { useShop } from "@/application/shop/shop-context";
+import { checkoutPrefill, defaultAddress } from "@/domain/customer/customer";
+import { t } from "@/ui/i18n/i18n";
 import { LAST_ORDER_KEY } from "@/infrastructure/storage-keys";
 import { euros } from "@/domain/shared/money";
 import { useTitle } from "@/ui/hooks/use-title";
@@ -39,6 +42,8 @@ export function CheckoutPage() {
   const [chosen, setChosen] = useState<PaymentMethod | null>(null);
   const paymentMethod: PaymentMethod | null =
     chosen && methods.includes(chosen) ? chosen : (methods[0] ?? null);
+  const { session, addresses } = useCustomer();
+  const [prefilled, setPrefilled] = useState(false);
   const [form, setForm] = useState({
     customerName: "",
     customerEmail: "",
@@ -49,6 +54,19 @@ export function CheckoutPage() {
     country: "España",
     notes: "",
   });
+
+  // Con sesión, se precarga el pago con los datos de la cuenta (una sola vez: lo que el cliente edite no se pisa).
+  useEffect(() => {
+    if (!session || prefilled) return;
+    setPrefilled(true);
+    setForm((current) => ({ ...current, ...checkoutPrefill(session, defaultAddress(addresses)) }));
+  }, [session, addresses, prefilled]);
+
+  function fillFromAddress(id: string) {
+    const address = addresses.find((entry) => entry.id === id);
+    if (!session || !address) return;
+    setForm((current) => ({ ...current, ...checkoutPrefill(session, address) }));
+  }
 
   if (cart.length === 0) {
     return (
@@ -154,6 +172,28 @@ export function CheckoutPage() {
               </label>
             </fieldset>
           ) : null}
+          {session ? (
+            <>
+              <p className="muted" role="status">
+                {t("checkout.account.prefilled")}
+              </p>
+              {addresses.length > 1 ? (
+                <Field label={t("checkout.account.address")}>
+                  <select defaultValue={defaultAddress(addresses)?.id} onChange={(event) => fillFromAddress(event.target.value)}>
+                    {addresses.map((address) => (
+                      <option key={address.id} value={address.id}>
+                        {address.label} · {address.addressLine}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ) : null}
+            </>
+          ) : (
+            <p className="muted">
+              {t("checkout.account.hint")} <Link to="/cuenta/entrar">{t("account.login.submit")}</Link>
+            </p>
+          )}
           <Field label="Nombre de quien recibe">
             <input value={form.customerName} onChange={(event) => update("customerName", event.target.value)} required />
           </Field>

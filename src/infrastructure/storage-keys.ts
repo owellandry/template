@@ -6,3 +6,5 @@ export const SETUP_KEY = "casa-lote-setup";
 export const SETUP_DRAFT_KEY = "casa-lote-setup-draft";
 export const FAVORITES_KEY = "casa-lote-favorites";
 export const RECENT_KEY = "casa-lote-recent";
+export const CUSTOMER_DB_KEY = "casa-lote-customers";
+export const CUSTOMER_SESSION_KEY = "casa-lote-customer";
