@@ -33,55 +33,55 @@ export function ReviewStep({ config, source, adminEmail }: Props) {
       </div>
       <dl className="setup-summary">
         <div className="setup-summary-row">
-          <span>Tienda</span>
-          <span>{config.brand.name}</span>
+          <dt>Tienda</dt>
+          <dd>{config.brand.name}</dd>
         </div>
         <div className="setup-summary-row">
-          <span>Soporte</span>
-          <span>{config.brand.supportEmail}</span>
+          <dt>Soporte</dt>
+          <dd>{config.brand.supportEmail}</dd>
         </div>
         <div className="setup-summary-row">
-          <span>Moneda</span>
-          <span>{shop.currency}</span>
+          <dt>Moneda</dt>
+          <dd>{shop.currency}</dd>
         </div>
         <div className="setup-summary-row">
-          <span>Envío</span>
-          <span>
+          <dt>Envío</dt>
+          <dd>
             {formatMoney(shop.shippingCents, shop.currency)}
             {shop.freeShippingFromCents > 0
               ? `, gratis desde ${formatMoney(shop.freeShippingFromCents, shop.currency)}`
               : ", siempre gratis"}
-          </span>
+          </dd>
         </div>
         <div className="setup-summary-row">
-          <span>Pagos</span>
-          <span>{methods.join(" y ")}</span>
+          <dt>Pagos</dt>
+          <dd>{methods.join(" y ")}</dd>
         </div>
         {payments.transferEnabled ? (
           <div className="setup-summary-row">
-            <span>Cobro</span>
-            <span>
+            <dt>Cobro</dt>
+            <dd>
               {config.brand.bankHolder} · {formatIban(config.brand.bankIban)}
-            </span>
+            </dd>
           </div>
         ) : null}
         <div className="setup-summary-row">
-          <span>Datos</span>
-          <span>
+          <dt>Datos</dt>
+          <dd>
             {config.data.mode === "demo"
               ? `Demo (este navegador, ${config.data.seed === "vacia" ? "tienda vacía" : "con piezas de ejemplo"})`
               : config.data.url}
-          </span>
+          </dd>
         </div>
         {config.data.mode === "supabase" ? (
           <>
             <div className="setup-summary-row">
-              <span>Clave anon</span>
-              <span>{maskKey(config.data.anonKey)}</span>
+              <dt>Clave anon</dt>
+              <dd>{maskKey(config.data.anonKey)}</dd>
             </div>
             <div className="setup-summary-row">
-              <span>Administrador</span>
-              <span>{adminEmail ?? "A mano (SQL del README)"}</span>
+              <dt>Administrador</dt>
+              <dd>{adminEmail ?? "A mano (SQL del README)"}</dd>
             </div>
           </>
         ) : null}

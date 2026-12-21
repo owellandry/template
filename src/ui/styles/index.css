@@ -545,6 +545,7 @@ textarea { min-height: 110px; resize: vertical; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.rail .muted { color: rgba(255, 255, 255, 0.72); }
 .rail-account .btn { width: 100%; }
 .admin-main { padding: 16px 20px 60px; overflow-y: auto; min-height: 0; }
 .admin-wrap { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
@@ -745,8 +746,8 @@ textarea { min-height: 110px; resize: vertical; }
   padding-bottom: 8px;
   font-size: 0.92rem;
 }
-.setup-summary-row span:first-child { color: var(--soft); }
-.setup-summary-row span:last-child { text-align: right; overflow-wrap: anywhere; }
+.setup-summary-row dt { color: var(--soft); }
+.setup-summary-row dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .setup-actions {
   display: flex;
   justify-content: flex-end;
