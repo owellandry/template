@@ -44,6 +44,7 @@ export type ProductRow = {
   supplier_stock: SupplierStock;
   active: boolean;
   featured: boolean;
+  archived?: boolean;
   created_at: string;
   product_variants?: VariantRow[];
 };
@@ -185,6 +186,7 @@ export function toProduct(row: ProductRow): Product {
     supplierStock: row.supplier_stock,
     active: row.active,
     featured: row.featured,
+    archived: row.archived === true,
     createdAt: row.created_at,
   };
 }
@@ -209,6 +211,7 @@ export function toProductRow(product: Product): ProductRow {
     supplier_stock: product.supplierStock,
     active: product.active,
     featured: product.featured,
+    archived: product.archived === true,
     created_at: product.createdAt,
   };
 }

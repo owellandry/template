@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { registerServiceWorker } from "./register-sw";
 import { applySetup } from "@/application/setup/apply-setup";
+import { applyCachedTheme } from "@/application/theme/apply-theme";
 import { loadSetup, readSetup } from "@/infrastructure/setup/setup-store";
 import { ShopProvider } from "@/application/shop/ShopProvider";
 import { ErrorBoundary } from "@/ui/components/ErrorBoundary";
@@ -14,6 +15,7 @@ await loadSetup();
 const setup = readSetup();
 if (setup) applySetup(setup);
 
+applyCachedTheme();
 registerServiceWorker();
 
 const root = document.getElementById("root");

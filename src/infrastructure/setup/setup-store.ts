@@ -1,4 +1,4 @@
-import type { SetupRepository, SetupStatus } from "@/application/ports/setup-repository";
+import type { SetupRepository, SetupStatus, UpdateAuth } from "@/application/ports/setup-repository";
 import { isSetupComplete, type SetupConfig } from "@/domain/setup/setup-config";
 import { createLocalSetupRepository } from "./local-setup-repository";
 import { createRemoteSetupRepository, fetchRemoteStatus } from "./remote-setup-repository";
@@ -57,6 +57,13 @@ export async function installSetup(config: SetupConfig, token: string): Promise<
   const saved = await (await resolveRepository()).install(config, token);
   clearDraft();
   current = { ...(current ?? { source: "local", ready: true, requiresToken: false }), installed: true, config: saved };
+  return saved;
+}
+
+/** Guarda cambios en la configuración instalada y devuelve la versión guardada. */
+export async function updateSetup(config: SetupConfig, auth: UpdateAuth): Promise<SetupConfig> {
+  const saved = await (await resolveRepository()).update(config, auth);
+  current = current ? { ...current, config: saved } : null;
   return saved;
 }
 

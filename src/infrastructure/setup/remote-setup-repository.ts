@@ -1,4 +1,4 @@
-import { SetupError, type SetupRepository, type SetupStatus } from "@/application/ports/setup-repository";
+import { SetupError, type SetupRepository, type SetupStatus, type UpdateAuth } from "@/application/ports/setup-repository";
 import { migrateSetup, type SetupConfig } from "@/domain/setup/setup-config";
 
 type Fetch = typeof fetch;
@@ -90,6 +90,31 @@ export function createRemoteSetupRepository(initial: SetupStatus, fetchImpl: Fet
     },
     async reset() {
       await post("/api/setup/reset", {}, fetchImpl);
+    },
+    async update(config: SetupConfig, auth: UpdateAuth) {
+      let response: Response;
+      try {
+        response = await fetchImpl("/api/setup/config", {
+          method: "PUT",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+            ...(auth.jwt ? { authorization: `Bearer ${auth.jwt}` } : {}),
+          },
+          body: JSON.stringify({
+            config,
+            token: auth.token,
+            confirmBackendChange: auth.confirmBackendChange === true,
+          }),
+        });
+      } catch {
+        throw new SetupError("No pude hablar con el servidor. Revisa tu conexión y vuelve a probar.");
+      }
+      if (!response.ok) throw await errorFrom(response);
+      const body = (await response.json()) as { config?: unknown };
+      const saved = migrateSetup(body.config);
+      if (!saved) throw new SetupError("El servidor guardó los cambios, pero no entendí su respuesta.");
+      return saved;
     },
   };
 }
