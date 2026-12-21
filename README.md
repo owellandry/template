@@ -25,6 +25,7 @@ La app se reparte en tres perfiles:
 - **Super admin (`super_admin`)**: hace la instalación en `/setup`, conecta los datos y gestiona el equipo (`/admin/equipo`): es el único que cambia roles.
 - **Admin (`admin`)**: gestiona la tienda desde el panel: catálogo, proveedores, pedidos, ajustes y la personalización del sitio.
 - **Cliente (comprador)**: usa la tienda pública, compra y sigue su pedido.
+- **Proveedor (`supplier`)**: cuenta opcional de un taller, vinculada por un admin a un solo proveedor; solo entra en `/proveedor` (ver Escala).
 
 El super admin deja todo instalado, el admin lo ajusta y vende, y el cliente solo ve la web. La apariencia (colores, tipografía, bordes, cabecera, pie y anuncio) se edita en Ajustes → Apariencia. El primer admin que reclama el proyecto (`claim_first_admin`) es `super_admin`; en instalaciones anteriores el admin más antiguo se promueve al volver a ejecutar el esquema.
 
@@ -196,6 +197,17 @@ Si ya tenías Supabase, vuelve a ejecutar `supabase/schema.sql` (idempotente): a
 - **i18n**: diccionario `es` y función `t` en `src/ui/i18n/`; el selector de idioma solo aparece si hay más de un idioma registrado. Hoy solo el layout de la tienda y las páginas nuevas usan `t`.
 - **PWA**: `manifest.webmanifest` e iconos (`node scripts/generate-icons.mjs` los regenera). El service worker (`public/sw.js`, solo en producción) únicamente cachea `/assets/*`; no toca `/api`, `/admin`, `/setup` ni las páginas.
 - **Accesibilidad**: ver `docs/a11y.md`.
+
+### Escala (Fase 5)
+
+Vuelve a ejecutar `supabase/schema.sql` (idempotente). Añade el rol `supplier` y `profiles.supplier_id`, las RPC `link_supplier_account`, `unlink_supplier_account`, `list_supplier_accounts`, `supplier_portal_*`, `supplier_update_stock`, `apply_stock_changes` y `bought_together`, las tablas `supplier_feeds` e `invoice_records`, y sustituye `issue_invoice` por una versión que sella el registro de facturación.
+
+- **Portal de proveedor** (`/proveedor`): un proveedor actualiza stock, coste y plazo de sus piezas y ve los pedidos que le tocan, sin precios de venta ni datos de otros talleres. El admin vincula una cuenta desde Proveedores. En demo: `proveedor@casalote.example` y la clave `lote`. Detalle y políticas en `docs/proveedores.md`.
+- **Sincronización de stock**: feed CSV `sku;stock;coste` por proveedor (cron del Worker a las 04:30 UTC, con `CASA_LOTE_FEATURES=stock` y la service role) o subida a mano con vista previa. Registro en `audit_log`.
+- **Registro de facturación** (parcial): huella SHA-256 encadenada por factura y QR de cotejo en la factura imprimible. **No es Veri\*factu homologado ni se envía a la AEAT**: lee `docs/verifactu.md`.
+- **Recomendaciones y búsqueda**: «Se compran juntos» en la ficha, búsqueda tolerante a erratas en el catálogo y `GET /api/search` (Workers AI, con `CASA_LOTE_FEATURES=ai`; desactivado sin binding). Ver `docs/search.md`.
+- **Panel como PWA**: instalable con su propio manifest (`/admin`) y avisos del navegador de pedidos nuevos. Ver `docs/panel-movil.md`; la app nativa queda fuera.
+- **Multi-tenant**: no implementado (una tienda por despliegue); el diseño está en `docs/multi-tenant.md`.
 
 ## Estructura
 
