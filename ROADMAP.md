@@ -25,7 +25,7 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 - [x] **Lint y formato**: Biome (o ESLint + Prettier) con script `bun run lint` y `bun run format` · S · crítico
 - [x] **CI**: GitHub Actions que corra typecheck, tests y build en cada push/PR · S · crítico
 - [x] **Tests de dominio ampliados**: reglas de producto/proveedor, máquina de estados de pedido, precios límite · M · alto
-- [ ] **Tests de adaptadores**: repositorios demo con store en memoria, mapeadores de Supabase, `setup-store` _(falta `setup-store`, va con Fase 1)_ · M · alto
+- [x] **Tests de adaptadores**: repositorios demo con store en memoria, mapeadores de Supabase, `setup-store` _(repositorios local y remoto de la instalación en `tests/setup.test.ts` y `tests/setup-config-update.test.ts`)_ · M · alto
 - [x] **Tests de componentes**: React Testing Library + happy-dom para el flujo de cesta, el formulario de pago, la cuenta de cliente y la accesibilidad de la tienda _(`*.test.tsx`, mismo runner de node:test)_ · M · medio
 - [x] **E2E**: Playwright con el flujo `/setup → demo → compra → panel` _(Chromium, `bun run test:e2e`, job `e2e` en CI; instalación, compra, stock, cuenta, panel, legal, teclado y axe; ver README)_ · L · alto
 - [x] **Cobertura** y umbral mínimo · S · medio
