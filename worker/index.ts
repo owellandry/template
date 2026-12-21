@@ -1,3 +1,4 @@
+import { adminManifestEndpoint } from "./admin-manifest-api";
 import { resendCustomerEmailEndpoint, supplierOrderEndpoint } from "./admin-emails-api";
 import { handleEmailQueue, orderEventEndpoint, type QueueBatchLike } from "./emails-api";
 import { handleScheduled } from "./cron";
@@ -48,6 +49,7 @@ export const routes: Route[] = [
   { method: "POST", path: "/api/images", handler: uploadImage, limit: "images" },
   { method: "GET", path: "/images/*", handler: serveImage },
   { method: "GET", path: "/sitemap.xml", handler: sitemapEndpoint },
+  { method: "GET", path: "/api/admin-manifest", handler: adminManifestEndpoint },
   { method: "GET", path: "/api/search", handler: searchEndpoint, limit: "search" },
 ];
 
