@@ -47,6 +47,19 @@ bun run typecheck  # TypeScript en modo estricto
 bun run build      # build de producción
 ```
 
+### Pruebas E2E (Playwright)
+
+Las pruebas de extremo a extremo (`e2e/`) abren Chromium contra `bun run dev` (Vite + Worker local con KV simulado) y recorren la instalación en modo demo, la compra como invitado, el stock, la cuenta de cliente, el panel, las páginas legales, el teclado y una auditoría de accesibilidad con axe. No entran en `bun run test` ni en lefthook.
+
+```bash
+bunx playwright install chromium   # una vez (en Linux/CI: --with-deps)
+bun run test:e2e                   # todo; arranca el servidor solo, en el puerto 5188
+bun run test:e2e -- e2e/compra.spec.ts   # un archivo
+bun run test:e2e:ui                # modo interactivo
+```
+
+Cada ejecución reinicia la instalación del Worker local (`POST /api/setup/reset`, solo existe en desarrollo) y usa un `.dev.vars` de prueba con `SETUP_TOKEN=e2e-token`: si ya tenías uno, se guarda en `.dev.vars.e2e-backup` y se restaura al terminar. Tras un fallo, el informe queda en `playwright-report/` (`bunx playwright show-report`) y las trazas en `test-results/`. El puerto 5188 debe estar libre.
+
 ## Conectar Supabase
 
 El asistente pide la URL del proyecto y la clave **anon**. Antes de instalarlo:
@@ -209,6 +222,7 @@ Arquitectura hexagonal con módulos pequeños, divididos por concepto:
 - `src/ui/` — adaptadores de entrada: páginas (incluido el asistente de `/setup`), layouts, componentes y estilos.
 - `src/app/` — arranque y rutas públicas/privadas con carga por chunk.
 - `worker/` — el Worker de Cloudflare: API de instalación sobre KV, límite de intentos y cabeceras de seguridad. Son funciones puras que se prueban con un KV falso.
+- `e2e/` — pruebas de extremo a extremo con Playwright (ver «Pruebas E2E»).
 - `tests/` — todas las pruebas. Los `*.test.tsx` son de componentes (React Testing Library sobre happy-dom: `tests/helpers/dom.ts` registra el DOM y `tests/helpers/shop-harness.tsx` monta un `ShopContext` real sobre el almacén demo).
 - `docs/contracts/` — contratos entre la tienda y el Worker (pagos).
 

@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": { "types": ["node"], "noEmit": true },
+  "include": ["e2e", "playwright.config.ts", "src/domain/consent"]
+}
