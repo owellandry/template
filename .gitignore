@@ -10,3 +10,6 @@ dist
 *.local
 .DS_Store
 !.dev.vars.example
+playwright-report
+test-results
+.dev.vars.e2e-backup
