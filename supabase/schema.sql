@@ -1673,6 +1673,13 @@ declare
   v_count integer := 0;
   v_ignore text[] := array['id', 'created_at', 'updated_at', 'description', 'images', 'image_url'];
 begin
+  -- Las cargas masivas (apply_stock_changes) dejan un solo apunte resumen en vez de uno por pieza.
+  if coalesce(current_setting('casa_lote.skip_audit', true), '') = 'on' then
+    if tg_op = 'DELETE' then
+      return old;
+    end if;
+    return new;
+  end if;
   if tg_op = 'INSERT' then
     v_action := 'create'; v_new := to_jsonb(new); v_row := v_new;
   elsif tg_op = 'UPDATE' then
@@ -1757,3 +1764,518 @@ create trigger casa_lote_audit_profiles_update
   after update on public.profiles
   for each row when (old.role is distinct from new.role)
   execute function public.casa_lote_audit('profile', 'id');
+
+
+-- ---------------------------------------------------------------------------
+-- Fase 5 · escala: portal de proveedor, sincronización de stock, registro de facturación
+-- (Veri*factu, solo la parte local) y "se compran juntos". Todo idempotente.
+
+-- ===== Portal de proveedor =====
+-- Un proveedor entra con su cuenta de Supabase Auth (rol `supplier`) vinculada a UN proveedor.
+-- No tiene permisos sobre ninguna tabla: todo pasa por funciones security definer que filtran
+-- por `current_supplier_id()`, así que nunca ve piezas, pedidos ni precios de venta de otros.
+alter table public.profiles add column if not exists supplier_id uuid references public.suppliers (id) on delete set null;
+alter table public.profiles drop constraint if exists profiles_role;
+alter table public.profiles add constraint profiles_role check (role in ('super_admin', 'admin', 'supplier', 'customer'));
+
+create or replace function public.current_supplier_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select supplier_id from public.profiles where id = auth.uid() and role = 'supplier';
+$$;
+
+-- El admin vincula una cuenta ya registrada (por correo) con un proveedor. Nunca cambia a un admin.
+create or replace function public.link_supplier_account(p_email text, p_supplier_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+  v_role text;
+begin
+  if auth.uid() is null or not public.is_admin() then
+    raise exception 'Solo un administrador puede vincular cuentas de proveedor.';
+  end if;
+  if not exists (select 1 from public.suppliers where id = p_supplier_id) then
+    raise exception 'Ese proveedor no existe.';
+  end if;
+  select id into v_id from auth.users where lower(email) = lower(btrim(p_email)) limit 1;
+  if v_id is null then
+    raise exception 'No hay ningún usuario registrado con ese correo.';
+  end if;
+  insert into public.profiles (id, role) values (v_id, 'customer') on conflict (id) do nothing;
+  select role into v_role from public.profiles where id = v_id;
+  if v_role in ('admin', 'super_admin') then
+    raise exception 'Esa cuenta es de administración: usa otra para el proveedor.';
+  end if;
+  update public.profiles set role = 'supplier', supplier_id = p_supplier_id where id = v_id;
+  return jsonb_build_object('id', v_id, 'email', lower(btrim(p_email)), 'supplier_id', p_supplier_id);
+end;
+$$;
+
+create or replace function public.unlink_supplier_account(p_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null or not public.is_admin() then
+    raise exception 'Solo un administrador puede desvincular cuentas de proveedor.';
+  end if;
+  update public.profiles set role = 'customer', supplier_id = null where id = p_user_id and role = 'supplier';
+end;
+$$;
+
+create or replace function public.list_supplier_accounts(p_supplier_id uuid)
+returns table (id uuid, email text, created_at timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Solo un administrador puede ver las cuentas de proveedor.';
+  end if;
+  return query
+    select p.id, u.email::text, p.created_at
+    from public.profiles p
+    join auth.users u on u.id = p.id
+    where p.role = 'supplier' and p.supplier_id = p_supplier_id
+    order by u.email;
+end;
+$$;
+
+-- Quién es el proveedor de la sesión (nombre y plazo por defecto). Null si la cuenta no es de proveedor.
+create or replace function public.supplier_portal_session()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid := public.current_supplier_id();
+  v_name text;
+begin
+  if v_id is null then
+    return null;
+  end if;
+  select name into v_name from public.suppliers where id = v_id;
+  return jsonb_build_object('supplier_id', v_id, 'name', coalesce(v_name, ''));
+end;
+$$;
+
+-- Piezas y variantes del proveedor. Sin precio de venta.
+create or replace function public.supplier_portal_items()
+returns table (
+  kind text, id uuid, product_id uuid, product_name text, label text,
+  sku text, stock integer, cost_cents integer, lead_days integer
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid := public.current_supplier_id();
+begin
+  if v_id is null then
+    raise exception 'Esta cuenta no es de proveedor.';
+  end if;
+  return query
+    select 'product'::text, p.id, p.id, p.name, ''::text, p.supplier_sku, p.stock, p.cost_cents, p.lead_days
+    from public.products p
+    where p.supplier_id = v_id and not p.archived
+      and not exists (select 1 from public.product_variants v where v.product_id = p.id)
+    union all
+    select 'variant'::text, v.id, p.id, p.name, btrim(v.size || ' · ' || v.color, ' ·'), v.supplier_sku, v.stock, v.cost_cents, p.lead_days
+    from public.product_variants v
+    join public.products p on p.id = v.product_id
+    where p.supplier_id = v_id and not p.archived
+    order by 4, 5;
+end;
+$$;
+
+-- Actualiza stock, coste y plazo de UNA pieza o variante del proveedor de la sesión.
+-- No toca precios de venta. El trigger de auditoría deja constancia con el correo del proveedor.
+-- En una variante, el plazo es el de la pieza (lo comparten todas sus variantes).
+create or replace function public.supplier_update_stock(
+  p_kind text, p_id uuid, p_stock integer, p_cost_cents integer, p_lead_days integer
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_supplier uuid := public.current_supplier_id();
+  v_product uuid;
+begin
+  if v_supplier is null then
+    raise exception 'Esta cuenta no es de proveedor.';
+  end if;
+  if p_stock is null or p_stock < 0 or p_stock > 100000 then
+    raise exception 'El stock tiene que estar entre 0 y 100000.';
+  end if;
+  if p_cost_cents is null or p_cost_cents < 0 or p_cost_cents > 10000000 then
+    raise exception 'El coste no es válido.';
+  end if;
+  if p_lead_days is null or p_lead_days < 1 or p_lead_days > 90 then
+    raise exception 'El plazo tiene que estar entre 1 y 90 días.';
+  end if;
+
+  if p_kind = 'product' then
+    update public.products
+    set stock = p_stock, cost_cents = p_cost_cents, lead_days = p_lead_days
+    where id = p_id and supplier_id = v_supplier and not archived
+      and not exists (select 1 from public.product_variants v where v.product_id = products.id);
+    if not found then
+      raise exception 'Esa pieza no es tuya o tiene variantes.';
+    end if;
+  elsif p_kind = 'variant' then
+    select p.id into v_product
+    from public.product_variants v join public.products p on p.id = v.product_id
+    where v.id = p_id and p.supplier_id = v_supplier and not p.archived;
+    if v_product is null then
+      raise exception 'Esa variante no es tuya.';
+    end if;
+    update public.product_variants set stock = p_stock, cost_cents = p_cost_cents where id = p_id;
+    update public.products set lead_days = p_lead_days where id = v_product;
+  else
+    raise exception 'Tipo no válido.';
+  end if;
+end;
+$$;
+
+-- Pedidos con piezas del proveedor, ya pagados y sin cancelar. Solo sus líneas y sin importes:
+-- lo necesario para preparar y enviar (destinatario, dirección, referencia y cantidad).
+create or replace function public.supplier_portal_orders()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid := public.current_supplier_id();
+begin
+  if v_id is null then
+    raise exception 'Esta cuenta no es de proveedor.';
+  end if;
+  return coalesce((
+    select jsonb_agg(row_json order by created desc)
+    from (
+      select
+        o.created_at as created,
+        jsonb_build_object(
+          'id', o.id, 'number', o.number, 'status', o.status, 'created_at', o.created_at,
+          'customer_name', o.customer_name, 'address_line', o.address_line, 'city', o.city,
+          'postal_code', o.postal_code, 'country', o.country, 'notes', o.notes,
+          'items', (
+            select jsonb_agg(jsonb_build_object(
+              'id', i.id, 'name', i.name, 'variant_label', i.variant_label, 'sku', i.supplier_sku, 'qty', i.qty
+            ) order by i.name)
+            from public.order_items i where i.order_id = o.id and i.supplier_id = v_id
+          )
+        ) as row_json
+      from public.orders o
+      where o.status in ('pagado', 'al_proveedor', 'en_transito', 'entregado', 'devolucion')
+        and exists (select 1 from public.order_items i where i.order_id = o.id and i.supplier_id = v_id)
+      order by o.created_at desc
+      limit 200
+    ) t
+  ), '[]'::jsonb);
+end;
+$$;
+
+revoke all on function public.current_supplier_id() from public, anon, authenticated;
+revoke all on function public.link_supplier_account(text, uuid) from public, anon, authenticated;
+revoke all on function public.unlink_supplier_account(uuid) from public, anon, authenticated;
+revoke all on function public.list_supplier_accounts(uuid) from public, anon, authenticated;
+revoke all on function public.supplier_portal_session() from public, anon, authenticated;
+revoke all on function public.supplier_portal_items() from public, anon, authenticated;
+revoke all on function public.supplier_update_stock(text, uuid, integer, integer, integer) from public, anon, authenticated;
+revoke all on function public.supplier_portal_orders() from public, anon, authenticated;
+grant execute on function public.link_supplier_account(text, uuid) to authenticated;
+grant execute on function public.unlink_supplier_account(uuid) to authenticated;
+grant execute on function public.list_supplier_accounts(uuid) to authenticated;
+grant execute on function public.supplier_portal_session() to authenticated;
+grant execute on function public.supplier_portal_items() to authenticated;
+grant execute on function public.supplier_update_stock(text, uuid, integer, integer, integer) to authenticated;
+grant execute on function public.supplier_portal_orders() to authenticated;
+
+-- ===== Sincronización de stock con proveedores =====
+-- Feed CSV (sku;stock;coste) por proveedor. La URL puede llevar credenciales: solo la ve el admin.
+-- El cron del Worker la lee con la service role (RLS no se aplica) y aplica con apply_stock_changes().
+create table if not exists public.supplier_feeds (
+  supplier_id uuid primary key references public.suppliers (id) on delete cascade,
+  url text not null,
+  enabled boolean not null default true,
+  last_run_at timestamptz,
+  last_status text not null default '',
+  last_changes integer not null default 0,
+  constraint supplier_feeds_url check (url ~ '^https://' and char_length(url) <= 500)
+);
+alter table public.supplier_feeds enable row level security;
+
+drop policy if exists "admin feeds de proveedor" on public.supplier_feeds;
+create policy "admin feeds de proveedor" on public.supplier_feeds
+  for all to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+revoke all on public.supplier_feeds from anon, authenticated;
+grant select, insert, update, delete on public.supplier_feeds to authenticated;
+
+alter table public.audit_log drop constraint if exists audit_log_entity;
+alter table public.audit_log add constraint audit_log_entity
+  check (entity in ('product', 'supplier', 'coupon', 'settings', 'profile', 'stock_sync'));
+
+-- Aplica cambios de stock/coste ya validados y calculados (vista previa del panel o feed del Worker).
+-- p_changes: [{"kind":"product"|"variant","id":"…","stock":12,"cost_cents":950}, …] (stock y coste opcionales).
+-- Solo toca filas del proveedor indicado. Deja UN apunte en audit_log con el origen y el recuento.
+-- La pueden ejecutar un admin o la service role (Worker); un proveedor usa supplier_update_stock.
+create or replace function public.apply_stock_changes(p_supplier_id uuid, p_changes jsonb, p_source text default 'manual')
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_role text := coalesce(auth.role(), '');
+  v_item jsonb;
+  v_count integer := 0;
+  v_stock integer;
+  v_cost integer;
+  v_name text;
+  v_actor text;
+  v_hit integer;
+begin
+  if v_role <> 'service_role' and not public.is_admin() then
+    raise exception 'No autorizado.';
+  end if;
+  select name into v_name from public.suppliers where id = p_supplier_id;
+  if v_name is null then
+    raise exception 'Ese proveedor no existe.';
+  end if;
+  if jsonb_typeof(p_changes) <> 'array' or jsonb_array_length(p_changes) > 5000 then
+    raise exception 'La lista de cambios no es válida (máximo 5000).';
+  end if;
+  if p_source not in ('manual', 'feed') then
+    raise exception 'Origen no válido.';
+  end if;
+
+  perform set_config('casa_lote.skip_audit', 'on', true);
+  for v_item in select * from jsonb_array_elements(p_changes) loop
+    v_stock := nullif(v_item ->> 'stock', '')::integer;
+    v_cost := nullif(v_item ->> 'cost_cents', '')::integer;
+    if (v_stock is not null and (v_stock < 0 or v_stock > 100000)) or (v_cost is not null and (v_cost < 0 or v_cost > 10000000)) then
+      raise exception 'Hay valores fuera de rango.';
+    end if;
+    if v_stock is null and v_cost is null then
+      continue;
+    end if;
+    if v_item ->> 'kind' = 'product' then
+      update public.products
+      set stock = coalesce(v_stock, stock), cost_cents = coalesce(v_cost, cost_cents)
+      where id = (v_item ->> 'id')::uuid and supplier_id = p_supplier_id;
+    elsif v_item ->> 'kind' = 'variant' then
+      update public.product_variants v
+      set stock = coalesce(v_stock, v.stock), cost_cents = coalesce(v_cost, v.cost_cents)
+      from public.products p
+      where v.id = (v_item ->> 'id')::uuid and p.id = v.product_id and p.supplier_id = p_supplier_id;
+    else
+      continue;
+    end if;
+    get diagnostics v_hit = row_count;
+    v_count := v_count + v_hit;
+  end loop;
+  perform set_config('casa_lote.skip_audit', 'off', true);
+
+  select email into v_actor from auth.users where id = auth.uid();
+  insert into public.audit_log (actor_id, actor, action, entity, entity_id, label, diff)
+  values (
+    auth.uid(), coalesce(v_actor, 'sistema'), 'update', 'stock_sync', p_supplier_id::text,
+    left(v_name || ' (' || p_source || ')', 80),
+    jsonb_build_object('cambios', left(v_count::text, 80), 'origen', p_source)
+  );
+  return v_count;
+end;
+$$;
+
+revoke all on function public.apply_stock_changes(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function public.apply_stock_changes(uuid, jsonb, text) to authenticated, service_role;
+
+-- ===== Registro de facturación (Veri*factu, solo la parte local) =====
+-- Una fila por factura emitida con la huella SHA-256 encadenada con la del registro anterior.
+-- NO es un sistema homologado ni se envía a la AEAT: ver docs/verifactu.md.
+-- Es inmutable: sin política de escritura para nadie, sin permisos de escritura para
+-- authenticated y un trigger que rechaza update, delete y truncate incluso al dueño de la tabla.
+-- La cadena de texto de la huella se construye aquí igual que en src/domain/invoice/verifactu.ts.
+create table if not exists public.invoice_records (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null unique references public.invoices (id) on delete restrict,
+  seq bigint not null unique,
+  issuer_tax_id text not null default '',
+  invoice_number text not null,
+  issue_date text not null,
+  invoice_type text not null default 'F2',
+  vat_total_cents integer not null,
+  gross_total_cents integer not null,
+  previous_hash text not null default '',
+  generated_at text not null,
+  hash text not null unique,
+  created_at timestamptz not null default now()
+);
+alter table public.invoice_records enable row level security;
+
+drop policy if exists "admin lee registros de facturacion" on public.invoice_records;
+create policy "admin lee registros de facturacion" on public.invoice_records
+  for select to authenticated
+  using (public.is_admin());
+
+revoke all on public.invoice_records from anon, authenticated;
+grant select on public.invoice_records to authenticated;
+
+create or replace function public.casa_lote_records_immutable()
+returns trigger
+language plpgsql
+as $$
+begin
+  raise exception 'Los registros de facturación no se pueden modificar ni borrar.';
+end;
+$$;
+
+drop trigger if exists casa_lote_invoice_records_immutable on public.invoice_records;
+create trigger casa_lote_invoice_records_immutable
+  before update or delete on public.invoice_records
+  for each row execute function public.casa_lote_records_immutable();
+
+drop trigger if exists casa_lote_invoice_records_no_truncate on public.invoice_records;
+create trigger casa_lote_invoice_records_no_truncate
+  before truncate on public.invoice_records
+  for each statement execute function public.casa_lote_records_immutable();
+
+-- Sustituye a issue_invoice(uuid, integer): misma numeración sin huecos y, además, sella el registro.
+drop function if exists public.issue_invoice(uuid, integer);
+create or replace function public.issue_invoice(p_order_id uuid, p_vat_bp integer default 2100, p_issuer_nif text default null)
+returns public.invoices
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  o public.orders%rowtype;
+  inv public.invoices%rowtype;
+  yr text := 'F' || to_char(now() at time zone 'utc', 'YYYY');
+  n integer;
+  v_nif text := left(btrim(coalesce(p_issuer_nif, '')), 20);
+  v_vat integer;
+  v_prev text;
+  v_seq bigint;
+  v_local timestamp;
+  v_offset interval;
+  v_generated text;
+  v_number text;
+  v_date text;
+  v_payload text;
+begin
+  if not public.is_admin() then
+    raise exception 'No autorizado.';
+  end if;
+  select * into o from public.orders where id = p_order_id for update;
+  if not found then
+    raise exception 'Ese pedido ya no está.';
+  end if;
+  select * into inv from public.invoices where order_id = p_order_id;
+  if found then
+    return inv;
+  end if;
+  if o.status in ('cancelado', 'reembolsado') then
+    raise exception 'Un pedido cancelado o reembolsado no se factura.';
+  end if;
+  if p_vat_bp is null or p_vat_bp < 0 or p_vat_bp > 5000 then
+    raise exception 'El IVA no es válido.';
+  end if;
+  insert into public.invoice_counters (series, last_number) values (yr, 0) on conflict (series) do nothing;
+  update public.invoice_counters set last_number = last_number + 1 where series = yr returning last_number into n;
+  insert into public.invoices (order_id, series, number, vat_bp) values (p_order_id, yr, n, p_vat_bp)
+    returning * into inv;
+
+  -- Registro de facturación encadenado (un solo escritor a la vez).
+  perform pg_advisory_xact_lock(hashtext('casa_lote_invoice_records'));
+  select hash, seq into v_prev, v_seq from public.invoice_records order by seq desc limit 1;
+  v_prev := coalesce(v_prev, '');
+  v_seq := coalesce(v_seq, 0) + 1;
+
+  select coalesce(sum(g - round(g * 10000.0 / (10000 + inv.vat_bp))), 0)::integer into v_vat
+  from (
+    select (unit_price_cents * qty) as g from public.order_items where order_id = o.id
+    union all select -o.discount_cents
+    union all select o.shipping_cents
+  ) lines;
+
+  v_local := inv.issued_at at time zone 'Europe/Madrid';
+  v_offset := v_local - (inv.issued_at at time zone 'UTC');
+  v_generated := to_char(v_local, 'YYYY-MM-DD"T"HH24:MI:SS')
+    || case when v_offset < interval '0' then '-' else '+' end
+    || to_char(abs(extract(hour from v_offset)), 'FM00') || ':' || to_char(abs(extract(minute from v_offset)), 'FM00');
+  v_date := to_char(v_local, 'DD-MM-YYYY');
+  v_number := inv.series || '-' || lpad(inv.number::text, 4, '0');
+
+  -- VERIFICAR con la especificación oficial: campos, orden y formatos (ver docs/verifactu.md).
+  v_payload := 'IDEmisorFactura=' || v_nif
+    || '&NumSerieFactura=' || v_number
+    || '&FechaExpedicionFactura=' || v_date
+    || '&TipoFactura=F2'
+    || '&CuotaTotal=' || to_char(v_vat / 100.0, 'FM9999999990.00')
+    || '&ImporteTotal=' || to_char(o.total_cents / 100.0, 'FM9999999990.00')
+    || '&Huella=' || v_prev
+    || '&FechaHoraHusoGenRegistro=' || v_generated;
+
+  insert into public.invoice_records (
+    invoice_id, seq, issuer_tax_id, invoice_number, issue_date, invoice_type,
+    vat_total_cents, gross_total_cents, previous_hash, generated_at, hash
+  ) values (
+    inv.id, v_seq, v_nif, v_number, v_date, 'F2',
+    v_vat, o.total_cents, v_prev, v_generated,
+    upper(encode(digest(convert_to(v_payload, 'UTF8'), 'sha256'), 'hex'))
+  );
+  return inv;
+end;
+$$;
+
+revoke all on function public.issue_invoice(uuid, integer, text) from public, anon, authenticated;
+grant execute on function public.issue_invoice(uuid, integer, text) to authenticated;
+
+-- ===== "Se compran juntos" =====
+-- Devuelve solo ids de piezas activas y cuántos pedidos las comparten con la pieza dada:
+-- un agregado sin datos de clientes, apto para anónimos. Pedidos cancelados o reembolsados no cuentan.
+create or replace function public.bought_together(p_product_id uuid, p_limit integer default 4)
+returns table (product_id uuid, together integer)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select b.product_id, count(distinct b.order_id)::integer as together
+  from public.order_items a
+  join public.order_items b on b.order_id = a.order_id and b.product_id <> a.product_id
+  join public.orders o on o.id = a.order_id and o.status not in ('cancelado', 'reembolsado')
+  join public.products p on p.id = b.product_id and p.active and not p.archived
+  where a.product_id = p_product_id
+  group by b.product_id
+  order by together desc, b.product_id
+  limit least(greatest(coalesce(p_limit, 4), 1), 12);
+$$;
+
+revoke all on function public.bought_together(uuid, integer) from public, anon, authenticated;
+grant execute on function public.bought_together(uuid, integer) to anon, authenticated;
