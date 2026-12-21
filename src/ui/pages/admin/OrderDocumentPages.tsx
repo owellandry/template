@@ -16,6 +16,7 @@ import { brand } from "@/domain/shared/brand";
 import { euros } from "@/domain/shared/money";
 import { formatDate } from "@/domain/shared/text";
 import { useTitle } from "@/ui/hooks/use-title";
+import { InvoiceFiscalBlock } from "@/ui/components/InvoiceFiscalBlock";
 
 const VAT_KEY = "casa-lote-vat-percent";
 
@@ -256,8 +257,11 @@ export function InvoicePage() {
         {!brand.taxId || !brand.legalName ? (
           <p className="muted no-print">Faltan los datos fiscales de la tienda (razón social, NIF y dirección): complétalos en Ajustes.</p>
         ) : null}
+        {invoice ? (
+          <InvoiceFiscalBlock invoice={invoice} grossCents={totals.grossCents} />
+        ) : null}
         <p className="muted doc-note">
-          Factura generada por la tienda. La facturación electrónica (Veri*factu) no está incluida: si estás obligado, usa un software de facturación certificado.
+          Factura generada por la tienda. El QR y la huella son un registro local de pruebas: no es un sistema Veri*factu homologado ni se envía a la AEAT. Si estás obligado, usa un software de facturación certificado.
         </p>
       </article>
     </div>

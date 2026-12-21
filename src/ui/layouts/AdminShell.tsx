@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 import { brand } from "@/domain/shared/brand";
 import { useShop } from "@/application/shop/shop-context";
 import { CommandPalette } from "@/ui/components/CommandPalette";
+import { useAdminManifest, useOrderNotifications } from "@/ui/hooks/use-admin-pwa";
 
 const links = [
   ["/admin", "Resumen"],
@@ -42,6 +43,8 @@ export function AdminShell() {
       return false;
     }
   });
+  useAdminManifest();
+  const browserNotices = useOrderNotifications(newOrders);
   const heard = useRef(0);
   useEffect(() => {
     if (sound && newOrders.length > heard.current) beep();
@@ -93,6 +96,17 @@ export function AdminShell() {
             <input type="checkbox" checked={sound} onChange={toggleSound} />
             Sonido con pedidos nuevos
           </label>
+          {browserNotices.supported ? (
+            <label className="check">
+              <input type="checkbox" checked={browserNotices.enabled} onChange={() => void browserNotices.toggle()} />
+              Avisos del navegador
+            </label>
+          ) : null}
+          {browserNotices.permission === "denied" ? (
+            <p className="muted" style={{ fontSize: "0.75rem" }}>
+              Los avisos están bloqueados en el navegador.
+            </p>
+          ) : null}
           <p className="rail-email" title={email ?? undefined}>
             {email ?? "Sin sesión"}
           </p>

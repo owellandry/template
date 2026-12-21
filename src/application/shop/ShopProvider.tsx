@@ -321,6 +321,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     changeRole: (userId, nextRole) => backend.team.setRole(userId, nextRole),
     promoteByEmail: (mail, nextRole) => backend.team.setRoleByEmail(mail, nextRole),
     exportBackup: () => backend.backup.export(),
+    reloadAdmin,
     async importBackup(backup) {
       const report = await backend.backup.import(backup);
       await reloadAdmin();

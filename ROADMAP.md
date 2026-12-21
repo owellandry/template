@@ -106,13 +106,12 @@ Escala de esfuerzo: **S** ≤ 1 día · **M** 2-5 días · **L** 1-2 semanas · 
 
 ## Fase 5 · Escala (opcional)
 
-- [ ] Multi-tenant / varias tiendas con el mismo despliegue · XL · bajo
-- [ ] Portal de proveedor para actualizar stock y precios · XL · bajo
-- [ ] Sincronización de stock con proveedores · L · bajo
-- [ ] Facturación electrónica (Veri*factu en España) · L · medio
-- [ ] Recomendador / búsqueda semántica · L · bajo
-- [ ] App móvil del panel · XL · bajo
-
+- [ ] Multi-tenant / varias tiendas con el mismo despliegue · XL · bajo — *diseñado, no implementado*: la decisión es una tienda por despliegue (`docs/multi-tenant.md`)
+- [x] Portal de proveedor para actualizar stock y precios · XL · bajo — `/proveedor`, rol `supplier`, RPC `supplier_update_stock`; el proveedor cambia stock, coste y plazo, **no precios de venta**; sin probar contra Supabase real (`docs/proveedores.md`)
+- [x] Sincronización de stock con proveedores · L · bajo — feed CSV con cron del Worker y subida manual con vista previa; sin probar contra Supabase ni feeds reales
+- [ ] Facturación electrónica (Veri*factu en España) · L · medio — *parcial*: registro con huella encadenada, tabla inmutable y QR de cotejo; sin envío a la AEAT, sin homologar y con campos por verificar (`docs/verifactu.md`)
+- [x] Recomendador / búsqueda semántica · L · bajo — «se compran juntos», búsqueda tolerante a erratas y `/api/search` con Workers AI opcional (sin enlazar en la interfaz; sin probar contra Workers AI real)
+- [x] App móvil del panel · XL · bajo — como PWA instalable con avisos del navegador (`docs/panel-movil.md`); la app nativa y Web Push quedan fuera
 ## Top 20 por prioridad
 
 | # | Tarea | Fase | Esfuerzo |

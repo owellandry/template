@@ -6,6 +6,7 @@ import { useTitle } from "@/ui/hooks/use-title";
 import type { OrderEvent } from "@/domain/order/order";
 import { euros } from "@/domain/shared/money";
 import { formatDate } from "@/domain/shared/text";
+import { SupplierSync } from "./SupplierSync";
 import { ordersOfSupplier, supplierStats } from "@/domain/supplier/supplier-stats";
 import type { SupplierInput } from "@/domain/supplier/supplier";
 
@@ -161,6 +162,7 @@ export function SuppliersPage() {
           </div>
         </form>
       </div>
+      {draft.id ? <SupplierSync supplierId={draft.id} /> : null}
       {draft.id ? <SupplierHistory supplierId={draft.id} orders={orders} events={events} /> : null}
     </div>
   );

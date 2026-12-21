@@ -103,6 +103,7 @@ export function CatalogPage() {
       {/* Región en vivo: anuncia cuántas piezas quedan tras filtrar. */}
       <p className="muted" role="status" aria-live="polite">
         {ready ? piecesLabel(result.total) : ""}
+        {ready && result.approximate ? " · resultados parecidos a lo que has escrito" : ""}
       </p>
       {ready && result.total === 0 ? (
         <div className="empty-state">

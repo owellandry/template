@@ -13,8 +13,10 @@ export function supabaseSettings(): SupabaseSettings | null {
   }
 
   // Compatibilidad: proyectos configurados por variables de entorno.
-  const url = import.meta.env.VITE_SUPABASE_URL?.trim() ?? "";
-  const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() ?? "";
+  // `import.meta.env` solo existe con Vite: fuera de él (tests en Node) no hay variables.
+  const env = import.meta.env as ImportMetaEnv | undefined;
+  const url = env?.VITE_SUPABASE_URL?.trim() ?? "";
+  const key = env?.VITE_SUPABASE_ANON_KEY?.trim() ?? "";
   if (!url || !key || !url.startsWith("https://") || url.includes("TU_PROYECTO")) return null;
   return { url, key };
 }
